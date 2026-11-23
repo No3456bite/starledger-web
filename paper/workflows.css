@@ -68,12 +68,26 @@ dialog.paper-dialog[data-viewport-mode=full]{border:0;border-radius:0;background
 /* Native widget editor uses a system sans face independent of the ledger theme. */
 .widget-editor{margin:20px 0}.widget-editor-controls{display:grid;grid-template-columns:1fr 1fr;gap:12px}.widget-live{background:var(--widget-bg);color:var(--widget-ink);border-radius:22px;padding:var(--widget-pad);width:170px;height:170px;box-sizing:border-box;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-weight:400;margin:18px 0;display:flex;flex-direction:column;gap:var(--widget-gap);box-shadow:0 4px 18px #0001}.widget-live.medium{width:350px;max-width:100%}.widget-live header{display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:600;line-height:14px}.widget-live header span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.widget-live small{font-size:10px;color:var(--widget-muted);font-weight:400;line-height:14px;display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.widget-live b{display:block;font-size:14px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.25;overflow:hidden}.widget-live .main b{font-size:var(--widget-font);font-weight:var(--widget-weight)}.widget-live-body{display:flex;flex:1;min-height:0;flex-direction:column;gap:var(--widget-gap)}.widget-live-primary{min-width:0;display:flex;flex-direction:column;justify-content:space-between}.widget-live-secondary{display:flex;justify-content:space-between;gap:var(--widget-gap);min-width:0}.widget-live-secondary .widget-live-item{min-width:0;flex:1}.widget-live.medium .widget-live-body{flex-direction:row;gap:14px}.widget-live.medium .widget-live-primary{width:48%}.widget-live.medium .widget-live-secondary{flex:1;flex-direction:column;gap:3px;justify-content:start}.widget-live.medium .widget-live-secondary .widget-live-item{display:flex;align-items:center;justify-content:space-between;gap:3px;flex:0;min-height:20px}.widget-live footer{font-size:9px;line-height:11px;color:var(--widget-muted);white-space:nowrap}.widget-glyph{color:var(--widget-accent);font-size:13px;line-height:14px}.widget-live-secondary .widget-glyph{margin-top:auto}.widget-field-row{border-top:1px solid var(--rule);padding-top:12px;margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:8px}.widget-field-row label{margin:0}.widget-field-row button{padding:8px}.widget-editor details{margin:16px 0}.widget-editor summary{cursor:pointer;padding:10px 0}.widget-editor .connection-status{padding:12px;background:var(--soft);border-radius:6px}.widget-settings [data-widget-status]{padding:10px;border:1px solid var(--rule)}
 
-/* Local history choices stay in the entry scrollport, above the editable fields. */
-#entry-guesses { padding: 6px 0 14px; border-bottom: 1px solid var(--rule); }
-#entry-guesses[hidden] { display: none; }
-#entry-guesses > p { margin: 0 0 6px; font-size: 11px; opacity: .65; }
-.entry-guess-row { display: flex; gap: 8px; align-items: baseline; margin: 5px 0; font-size: 12px; }
-.entry-guess-row > span { flex: 0 0 42px; opacity: .7; }
-.entry-guess-row > div { display: flex; gap: 6px; min-width: 0; overflow-x: auto; }
-.entry-guess-row button { flex: none; max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 6px 10px; border: 1px solid var(--rule); border-radius: 6px; background: transparent; color: inherit; font: inherit; }
-.entry-guess-row button[aria-pressed="true"] { color: var(--accent); border-color: currentColor; }
+/* Guesses share their field's existing row; only child pickers show the full set. */
+.entry-field-line { display:flex; align-items:center; gap:10px; border-bottom:1px solid var(--rule); min-width:0; }
+.entry-field-line > .entry-row,.entry-field-editor { flex:1; min-width:0; border-bottom:0; }
+.entry-field-line > .entry-row { gap:10px; }
+.entry-field-editor { display:flex; align-items:center; }
+.entry-field-editor .entry-note { flex:1; min-width:0; border-bottom:0; gap:10px; margin:0; }
+.entry-field-open { display:flex; align-items:center; justify-content:center; flex:none; width:28px; align-self:stretch; color:var(--faint); }
+.entry-field-open svg { width:14px; height:14px; }
+.entry-inline-guess { flex:0 1 30%; min-width:0; max-width:110px; }
+.entry-inline-guess:empty { display:none; }
+.entry-inline-guess button { display:flex; align-items:center; gap:4px; width:100%; min-width:0; min-height:36px; padding:4px 0; color:var(--accent); font-size:12px; text-align:left; }
+.entry-inline-guess small { font-size:9px; opacity:.65; flex:none; }
+.entry-inline-guess button span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.more-fields .entry-field-line { margin-bottom:13px; }
+.more-fields .entry-note { flex-direction:row; margin:0; font-size:12px; }
+.more-fields .entry-note input { padding:0; border:0; width:0; }
+.entry-picker-guesses { padding:12px 0; border-bottom:1px solid var(--rule); }
+.entry-picker-guesses > span { color:var(--muted); font-size:11px; }
+.entry-picker-guesses > div { display:flex; flex-wrap:wrap; gap:6px 16px; margin-top:6px; }
+.entry-picker-guesses button { display:flex; align-items:center; gap:4px; max-width:100%; padding:7px 0; color:var(--accent); font-size:13px; text-align:left; }
+.entry-picker-guesses button small { display:none; }
+.entry-picker-guesses button span { overflow-wrap:anywhere; }
+.entry-field-history { margin-top:12px; }
