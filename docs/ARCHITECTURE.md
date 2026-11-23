@@ -108,3 +108,7 @@ The GitHub workflow catches structural and JavaScript failures. The iPhone pass 
 ## Homepage financial motion
 
 `paper/motion.js` owns digit rolling. `paper/app.js` marks homepage summary and account values with stable `data-metric` keys, captures their displayed targets before render and animates changes after render. The scope includes the main ledger, selected period and month/year mode; navigation and period changes establish a fresh baseline. No ledger values or storage semantics are changed. During motion, assistive technology gets the final formatted value once, and rapid rerenders capture that target instead of duplicate animation layers. Reduced motion updates immediately. The production build hashes the runtime and precaches the versioned motion import.
+
+## Entry history suggestions
+
+`paper/domain/entry-suggestions.js` reuses the existing history predictor/scorer for the active entry renderer. Amounts (including complete calculator expressions), merchant and note text drive category, account, merchant, book, note and tag choices. Deleted rows, the edited bill and other types/currencies are excluded; hidden or missing accounts/books are not offered. Only an explicit tap updates a draft field. Live refresh replaces only the suggestion region so text composition keeps the original input node. Tests cover ranking, multi-draft isolation, keypad state and saving in Chromium/WebKit. The production build hashes and precaches this module automatically.

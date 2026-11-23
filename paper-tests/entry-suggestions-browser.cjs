@@ -1,0 +1,25 @@
+const {chromium,webkit}=require(process.env.PLAYWRIGHT_MODULE||'/opt/codex/runtimes/cua/lib/node_modules/playwright-core');
+const assert=require('node:assert/strict');
+(async()=>{
+ const wk=process.env.TEST_ENGINE==='webkit',browser=await(wk?webkit:chromium).launch(wk?{}:{executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
+ const p=await browser.newPage({viewport:{width:390,height:844},serviceWorkers:'block'}),errors=[];p.on('pageerror',e=>errors.push(e.message));p.setDefaultTimeout(10000);
+ await p.goto(process.env.TEST_URL||'http://127.0.0.1:4176');await p.waitForSelector('html[data-ready]');
+ await p.evaluate(async()=>{const S=await import('./paper/domain/store.js'),F=await import('./paper/domain/fixture.js'),old=await S.read(),next=F.fixture();next.revision=old.revision+1;const account=Object.keys(next.prefs.accountProfiles)[1];next.rows=[1,2].map(n=>({id:'guess-'+n,type:'支出',amount:'2.00',currency:'CNY',category:'交通',subcategory:'公交',account,merchant:'市公交',book:next.prefs.books[0],note:'上班公交',tags:'通勤',date:'2026-11-20 08:00:00',extras:'{}'}));await S.write(next,old.revision)});
+ await p.reload();await p.waitForSelector('html[data-ready]');const read=()=>p.evaluate(async()=>(await import('./paper/domain/store.js')).read()),before=await read();
+ await p.locator('.mobile-entry').click();assert.equal(await p.locator('#entry-guesses').isVisible(),false);
+ await p.locator('[data-key="2"]').click();await p.waitForSelector('#entry-guesses button');
+ const guess=f=>p.locator(`#entry-guesses button[data-field="${f}"]`).first();
+ assert.match(await guess('category').textContent(),/交通 \/ 公交/);
+ await guess('category').click();assert.match(await p.locator('[data-action=pick-category]').textContent(),/交通 \/ 公交/);
+ if(await guess('account').count())await guess('account').click();
+ await guess('merchant').click();assert.equal(await p.locator('[data-draft=merchant]').inputValue(),'市公交');
+ await guess('note').click();assert.equal(await p.locator('[data-draft=note]').inputValue(),'上班公交');
+ await guess('tags').click();assert.equal(await p.locator('[data-draft=tags]').inputValue(),'通勤');
+ await p.locator('[data-draft=note]').evaluate(el=>window.noteNode=el);await p.locator('[data-draft=note]').fill('继续输入');assert.equal(await p.evaluate(()=>window.noteNode===document.querySelector('[data-draft=note]')),true);
+ assert.deepEqual((await read()).rows,before.rows);
+ await p.locator('[data-action=task-add]').click();assert.equal(await p.locator('#entry-guesses').isVisible(),false);await p.locator('[data-action=task-prev]').click();assert.equal(await p.locator('[data-draft=merchant]').inputValue(),'市公交');
+ await p.locator('[data-action=task-next]').click();await p.locator('[data-key="2"]').click();await p.locator('[data-action=entry-type][data-name=转账]').click();assert.equal(await p.locator('#entry-guesses').isVisible(),false);
+ await p.locator('[data-action=entry-type][data-name=支出]').click();await p.locator('[data-action=keypad-hide]').click();await guess('merchant').click();assert.equal(await p.locator('.paper-keypad').evaluate(el=>el.classList.contains('collapsed')),true);
+ await p.locator('#dialog [data-action=save-entry]').first().click();await p.waitForSelector('#dialog:not([open])',{state:'attached'});const after=await read();assert.equal(after.rows.length,before.rows.length+2);assert.ok(after.rows.some(r=>r.id!=='guess-1'&&r.id!=='guess-2'&&r.merchant==='市公交'&&r.tags==='通勤'));assert.deepEqual(errors,[]);
+ await browser.close();console.log('PASS entry guesses: live ranking, selection, input identity, multi-draft, type changes, keypad and save');
+})().catch(e=>{console.error(e);process.exit(1)});
