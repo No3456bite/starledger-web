@@ -77,6 +77,8 @@ jobs:
           TEST_ENGINE=webkit TEST_URL=http://127.0.0.1:4176 node paper-tests/back-navigation-browser.cjs
           TEST_URL=http://127.0.0.1:4176 node paper-tests/list-reports-browser.cjs
           TEST_ENGINE=webkit TEST_URL=http://127.0.0.1:4176 node paper-tests/list-reports-browser.cjs
+          node paper-tests/ocr-description-browser.cjs
+          TEST_ENGINE=webkit node paper-tests/ocr-description-browser.cjs
           TEST_URL=http://127.0.0.1:4176 node paper-tests/ocr-handoff-browser.cjs
           TEST_ENGINE=webkit TEST_URL=http://127.0.0.1:4176 node paper-tests/ocr-handoff-browser.cjs
           TEST_URL=http://127.0.0.1:4176 node paper-tests/cloud-review-browser.cjs

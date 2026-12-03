@@ -17,3 +17,43 @@ test('order identifiers and payment provider never become fallback merchants',()
  const explicit=recognize(receipt+'\n商户名称 某某便利店');assert.equal(explicit.merchant.value,'某某便利店');
  assert.equal(readFileSync('recognizer.js','utf8'),source,'legacy and production parser copies stay aligned');
 });
+
+const batteries=readFileSync('paper-tests/fixtures/alipay-batteries.txt','utf8');
+const parse=(text,context={})=>sandbox.window.StarLedgerRecognizer.recognize(text,{accounts:['余额宝'],...context});
+const categories={支出:{购物:['日用品'],餐饮:['正餐']}};
+test('column-flattened Alipay description fills notes and existing category path',()=>{
+ const r=parse(batteries,{categories});
+ assert.equal(r.note.value,'20.99元40粒包邮小米原装7号碱性电池');
+ assert.equal(r.amount.value,20.99);assert.equal(r.account.value,'余额宝');
+ assert.equal(r.date.value,'2026-12-03 20:27:17');assert.equal(r.type.value,'支出');
+ assert.equal(r.category.value,'购物');assert.equal(r.subcategory.value,'日用品');
+ assert.equal(r.records[0].note.value,r.note.value);
+ assert.notEqual(r.merchant.value,'支付奖励');
+});
+test('inline and adjacent descriptions fill notes; identifiers, labels and rewards do not',()=>{
+ for(const text of ['商品说明：小米7号碱性电池','商品说明\n小米7号碱性电池','交易说明: 小米7号碱性电池']){
+  assert.equal(parse('支付成功\n-20.99\n'+text,{categories}).note.value,'小米7号碱性电池');
+ }
+ for(const text of ['商品\n商户单号\nXP2026111600000000000000000001','商品说明\n支付奖励\n立即领取3积分','商家名称: 咖啡店\n支付成功\n-20.99'])assert.equal(parse(text).note.value,'');
+});
+test('description uses learned custom paths and beats unrelated same-price history',()=>{
+ const old={type:'支出',currency:'CNY',amount:'20.99',account:'余额宝',category:'餐饮',subcategory:'正餐',merchant:'闲鱼',note:'午饭'};
+ const learned={...old,amount:'10',category:'家庭开支',subcategory:'耗材',note:'碱性电池'};
+ const r=parse(batteries,{history:[old,learned,learned]});
+ assert.equal(r.category.value,'家庭开支');assert.equal(r.subcategory.value,'耗材');
+ const unrelated=parse(batteries,{history:[old]});assert.equal(unrelated.category.value,'');
+});
+test('never invent or arbitrarily choose ambiguous category paths',()=>{
+ assert.equal(parse(batteries).category.value,'');
+ assert.equal(parse(batteries,{categories:{支出:{家庭:['日用品'],购物:['日用品']}}}).category.value,'');
+ const deleted={type:'支出',amount:'10',category:'旧类',subcategory:'旧小类',note:'碱性电池',deleted_at:'2026-01-01'};
+ assert.equal(parse(batteries,{history:[deleted]}).category.value,'');
+ const conflicting=[{...deleted,deleted_at:'',category:'A'},{...deleted,deleted_at:'',category:'B'}];
+ assert.equal(parse(batteries,{history:conflicting}).category.value,'');
+});
+test('shared history predictor receives the extracted description for remaining suggestions',()=>{
+ let input;
+ sandbox.window.StarLedgerHistoryPredictor={predict(draft){input=draft;return []}};
+ try{parse(batteries);assert.equal(input.note,'20.99元40粒包邮小米原装7号碱性电池')}
+ finally{delete sandbox.window.StarLedgerHistoryPredictor}
+});

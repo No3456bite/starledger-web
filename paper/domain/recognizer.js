@@ -1,14 +1,14 @@
-// StarLedger browser recognizer v1.0.0-rc13
+// StarLedger browser recognizer v1.0.0-rc14
 // Derived from the archived deterministic Scriptable recognizer.
 // Pure local parser: no network access, no ledger writes.
 (function(global){
 'use strict';
-// StarLedgerRecognizer v1.0.0-rc13
+// StarLedgerRecognizer v1.0.0-rc14
 // Local deterministic OCR-text parser for common Chinese payment screenshots.
 // Input: OCR text string. Output: structured suggestion only; never writes ledger data.
-const META={project:'StarLedgerRecognizer',version:'1.0.0-rc13',schema:3};
+const META={project:'StarLedgerRecognizer',version:'1.0.0-rc14',schema:3};
 
-const VERSION='1.0.0-rc13';
+const VERSION='1.0.0-rc14';
 const MAX_TEXT=32000;
 const MONEY_RE=/([+\-−]?)\s*(?:(¥|￥|RMB|CNY)\s*)?(\d{1,9}(?:,\d{3})*(?:\.\d{1,2})?)/gi;
 const MONEY_HINT=/金额|实付|实收|支付|付款|收款|到账|合计|总计|共计|原价|原金额|商品金额|订单金额|应付|优惠|红包抵扣|红包优惠|红包金额|立减|折扣|抵扣|减免|券|手续费|服务费|配送费|运费|退款|退回/i;
@@ -173,6 +173,55 @@ function detectDate(lines,context,evidence){
  return field(fallback,.2,'fallback-now')
 }
 
+// Description is a separate signal from merchant. Vision can flatten all labels
+// before all values, so use adjacency first and only a unique product-like line
+// as a fallback. Never turn UI labels, order IDs or rewards into a note.
+function detectDescription(lines,evidence){
+ const label=/^(?:商品说明|商品名称|商品详情|交易说明|交易描述|付款说明|商品)\s*[:：]?\s*(.*)$/;
+ const boundary=/^(?:支付奖励|账单管理|账单分类|标签|计入收支|备注|交易服务|账单服务|更多)/;
+ function clean(value){
+  let s=String(value||'').replace(/[>＞›～~]+$/g,'').trim();
+  s=s.replace(/(?:立即领取|领取|已解锁|去兑换|开通记账本).*$/,'').trim();
+  if(!s||/^(?:商品说明|商品名称|商品详情|交易说明|交易描述|付款说明|商品)$/.test(s)||s.length<2||s.length>500||!/[\p{L}]/u.test(s)||boundary.test(s)||/^(?:支付时间|交易时间|付款方式|支付方式|当前状态|支付成功|付款成功|收款成功|支付奖励|请选择|添加|全部账单|商户名称|商家名称|商户全称|收款方|余额宝|零钱通?|商户单号|交易单号|订单号|收单机构|账单详情)/.test(s)||/^(?:20\d{2}[-年/]|[A-Za-z]*\d{8,})/.test(s)||/积分|贴纸|统计报告/.test(s))return '';
+  return s;
+ }
+ const labels=lines.map((s,i)=>label.test(s)?i:-1).filter(i=>i>=0);
+ for(const i of labels){
+  const direct=clean(lines[i].match(label)[1]);
+  const value=direct||clean(lines[i+1]);
+  if(value){evidence.push('商品说明：'+value);return field(value,.9,'ocr-description',[lines[i],value])}
+ }
+ if(labels.length){
+  const start=labels[0]+1,end=lines.findIndex((s,i)=>i>start&&/^(?:账单管理|交易服务|账单服务)$/.test(s));
+  const candidates=lines.slice(start,end<0?lines.length:end).map(clean).filter(s=>s&&/(?:\d+(?:\.\d+)?\s*(?:元|粒|包|件|号|瓶|盒|袋|个)|电池|包邮)/.test(s));
+  if(candidates.length===1){evidence.push('分栏商品说明：'+candidates[0]);return field(candidates[0],.78,'ocr-description-column',candidates)}
+ }
+ return field('',0,'ocr-description');
+}
+
+// Select only existing parent/child paths. A tie stays unfilled. Keyword groups
+// bridge ordinary product words to category names without inventing taxonomy.
+function descriptionCategoryMatch(note,type,context,evidence){
+ if(!note||!['支出','收入'].includes(type))return null;
+ const history=historyRows(context).filter(r=>!r.currency||/^(?:人民币|CNY)$/i.test(r.currency));
+ const learned=categoryHistoryMatch(note,'','',type,{history},[]);
+ if(learned&&learned.debug.topShare>=.7){evidence.push('商品说明历史分类：'+learned.category.value+' / '+learned.subcategory.value);return learned}
+ const map=new Map(),add=(c,s)=>{if(c&&s)map.set(c+'\0'+s,{category:c,subcategory:s})};
+ for(const [c,subs] of Object.entries(context.categories?.[type]||{}))for(const s of subs)add(c,s);
+ for(const r of historyRows(context))if(r.type===type&&(r.currency||'人民币').match(/^(?:人民币|CNY)$/i))add(r.category,r.subcategory);
+ const groups=[['电池','日用','日用品','日用百货','百货','生活用品'],['咖啡','奶茶','饮品'],['早餐','午餐','晚餐','正餐','餐饮'],['地铁','公交','公共交通'],['打车','出租车','网约车'],['药品','买药','医药']];
+ const value=compact(note),ranked=[];
+ for(const path of map.values()){
+  const sub=compact(path.subcategory);let score=sub.length>=2&&value.includes(sub)?10+sub.length:0;
+  for(const words of groups)if(words.includes(sub)&&words.some(w=>value.includes(w)))score=Math.max(score,5);
+  if(score)ranked.push({...path,score});
+ }
+ ranked.sort((a,b)=>b.score-a.score);
+ const best=ranked[0];if(!best||ranked[1]?.score===best.score)return null;
+ evidence.push('商品说明分类：'+best.category+' / '+best.subcategory);
+ return {category:field(best.category,.76,'description-category',[note]),subcategory:field(best.subcategory,.76,'description-category',[note])};
+}
+
 function cleanMerchant(v){
  let s=String(v||'').replace(/^[：:\-—\s]+/,'').replace(/[>›]+$/,'').trim();
  if(!s||s.length>70||/^[-+¥￥\d.,\s]+$/.test(s))return '';
@@ -180,7 +229,7 @@ function cleanMerchant(v){
  if(/^(?:(?:商户单号|交易单号|订单号|订单编号)\s*[:：]?\s*)?[A-Za-z0-9-]*\d{12,}[A-Za-z0-9-]*$/.test(s)||/^(?:喜欢|小程序|服务|会员|交易服务|发起群收款|对订单有疑惑|拼着买才便宜)$/.test(s)||/^等?[\d.]+万人喜欢$/.test(s))return '';
  // OCR often returns the next *label* from a two-column detail page as if it
  // were the value. Never accept known UI/field labels as merchant names.
- if(/^(?:微信支付|支付宝|云闪付|中国银联|账单|账单详情|交易详情|支付成功|付款成功|收款成功|当前状态|支付时间|交易时间|商品|商品说明|商户全称|商户名称|商家名称|收单机构|支付方式|付款方式|交易单号|商户单号|订单号|账单服务|联系商家|商家电话)$/.test(s))return '';
+ if(/^(?:微信支付|支付宝|云闪付|中国银联|账单|账单详情|交易详情|支付成功|付款成功|收款成功|支付奖励|全部账单|当前状态|支付时间|交易时间|商品|商品说明|商户全称|商户名称|商家名称|收单机构|支付方式|付款方式|交易单号|商户单号|订单号|账单服务|联系商家|商家电话)$/.test(s))return '';
  return s.slice(0,60)
 }
 function merchantHistory(context){
@@ -465,7 +514,7 @@ function detectUnionPayTransfer(text,lines,context,evidence){
 
 function historyRows(context){
  let rows=Array.isArray(context?.history)?context.history:Array.isArray(context?.rows)?context.rows:[];
- return rows.filter(row=>{try{return JSON.parse(row?.extras||'{}')._starDeleted!==true}catch{return true}})
+ return rows.filter(row=>{if(!row||row.deleted_at||row.is_deleted)return false;try{return JSON.parse(row?.extras||'{}')._starDeleted!==true}catch{return true}})
 }
 function amountHistoryMatch(amount,type,account,context,evidence){
  if(!['支出','收入'].includes(type)||!Number.isFinite(Number(amount))||Number(amount)<=0)return null;
@@ -898,9 +947,10 @@ function recognizeSingle(source,context={}){
  if(!merchant.value&&!transfer)warnings.push('未可靠识别商家/交易对象');
  if(account.value&&!account.matched&&Array.isArray(context.accounts)&&context.accounts.length)warnings.push('识别到付款方式，但未匹配现有账户：'+account.suggested);
  if(amountInfo.amounts.refund!=null&&!transfer){if(type.value==='支出')type=field('收入',Math.max(type.confidence,.72),'refund-override',['退款金额']);amountInfo.amount=field(round2(amountInfo.amounts.refund),.9,'refund-amount',['退款金额']);evidence.push('退款金额存在：主金额采用退款金额')}
- let historyCategory=transfer?null:categoryHistoryMatch(text,merchant.value,account.value,type.value,context,evidence),category=historyCategory?.category||field('',0,transfer?'transfer-no-category':'history-category'),subcategory=historyCategory?.subcategory||field('',0,transfer?'transfer-no-category':'history-category');
+ let note=transfer?field('',1,'transfer-no-note'):detectDescription(lines,evidence);
+ let historyCategory=transfer?null:(note.value?descriptionCategoryMatch(note.value,type.value,context,evidence):categoryHistoryMatch(text,merchant.value,account.value,type.value,context,evidence)),category=historyCategory?.category||field('',0,transfer?'transfer-no-category':'history-category'),subcategory=historyCategory?.subcategory||field('',0,transfer?'transfer-no-category':'history-category');
  let amountHistoryMatched=false,historyPredictionMatched=false,historySuggestions=[];
- if(!transfer&&!historyCategory&&amountInfo.amount.confidence>=.65&&type.confidence>=.6&&!warnings.some(w=>w.includes('多个接近的主金额候选'))){
+ if(!transfer&&!note.value&&!historyCategory&&amountInfo.amount.confidence>=.65&&type.confidence>=.6&&!warnings.some(w=>w.includes('多个接近的主金额候选'))){
   let match=amountHistoryMatch(amountInfo.amount.value,type.value,account,context,evidence);
   if(match){
    if(!account.value||account.source==='platform-default')account={...field(match.account,.72,'history-exact-amount',['同金额历史账单']),matched:true,suggested:match.account,paymentMethod:account.paymentMethod||''};
@@ -910,9 +960,9 @@ function recognizeSingle(source,context={}){
   }
  }
  if(!transfer&&!historyCategory&&!amountHistoryMatched&&type.confidence>=.6&&global.StarLedgerHistoryPredictor){
-  historySuggestions=global.StarLedgerHistoryPredictor.predict({type:type.value,amount:amountInfo.amount.value,currency:'人民币',merchant:merchant.value,date:date.value,account:account.value,note:''},historyRows(context));
+  historySuggestions=global.StarLedgerHistoryPredictor.predict({type:type.value,amount:amountInfo.amount.value,currency:'人民币',merchant:merchant.value,date:date.value,account:account.value,note:note.value},historyRows(context));
   let best=historySuggestions[0];
-  if(best?.confidence==='高'){
+  if(best?.confidence==='高'&&(!note.value||best.reasons.includes('备注相似'))){
    category=field(best.category,.78,'history-similarity',best.reasons);
    subcategory=field(best.subcategory,.78,'history-similarity',best.reasons);
    let names=(context?.accounts||[]).map(x=>typeof x==='string'?x:x?.name);
@@ -928,8 +978,8 @@ function recognizeSingle(source,context={}){
   amount:amountInfo.amount,
   amounts:amountInfo.amounts,
   merchant,
-  // Merchant belongs in the merchant field; do not duplicate it into notes.
-  note:field('',1,'no-auto-note'),
+  // Preserve the product description independently of the merchant.
+  note,
   account,
   account2,
   category,
