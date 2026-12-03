@@ -57,3 +57,31 @@ test('shared history predictor receives the extracted description for remaining 
  try{parse(batteries);assert.equal(input.note,'20.99元40粒包邮小米原装7号碱性电池')}
  finally{delete sandbox.window.StarLedgerHistoryPredictor}
 });
+
+test('free-form remarks and descriptions work without any product keyword', () => {
+ const prefix = '支付成功\n-20.99\n';
+ for (const [text, value] of [
+  ['备注：给小陈的生日礼物\n商品说明：原木相框', '给小陈的生日礼物'],
+  ['商品名称:\n热缩片 手工套装', '热缩片 手工套装'],
+  ['摘要：周三排练室租金', '周三排练室租金'],
+  ['商品说明\n支付奖励\n支付成功\n2026-12-03 20:27:17\n余额宝＞\n工作室手工课\n更多～', '工作室手工课'],
+  ['商品名称：手账贴纸', '手账贴纸']
+ ]) assert.equal(parse(prefix + text).note.value, value);
+ assert.equal(parse(prefix + '商品说明\n支付奖励\n2026-12-03 20:27:17\n余额宝＞\n立即领取3积分').note.value, '');
+});
+
+test('clear OCR category paths and description matches beat conflicting history', () => {
+ const wrong = {type:'支出', currency:'CNY', amount:'20.99', category:'餐饮', subcategory:'正餐', note:'碱性电池'};
+ const context = {categories, history:[wrong, wrong], merchants:['店铺旧名']};
+ const r = parse(batteries, context);
+ assert.equal(r.category.value, '购物');
+ assert.equal(r.subcategory.value, '日用品');
+ assert.equal(r.category.source, 'description-category');
+ const payment = '支付成功\n-20.99\n商家名称：店铺新名\n商品说明：碱性电池\n交易分类：餐饮 / 正餐\n备注：从店铺旧名搬来的商品';
+ const explicit = parse(payment, context);
+ assert.equal(explicit.note.value, '从店铺旧名搬来的商品');
+ assert.equal(explicit.merchant.value, '店铺新名');
+ assert.equal(explicit.category.source, 'ocr-category');
+ assert.equal(explicit.subcategory.value, '正餐');
+ assert.equal(parse(batteries,{categories:{支出:{购物:['日用百货']}}}).category.source, 'ocr-category');
+});

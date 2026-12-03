@@ -1,14 +1,14 @@
-// StarLedger browser recognizer v1.0.0-rc14
+// StarLedger browser recognizer v1.0.0-rc15
 // Derived from the archived deterministic Scriptable recognizer.
 // Pure local parser: no network access, no ledger writes.
 (function(global){
 'use strict';
-// StarLedgerRecognizer v1.0.0-rc14
+// StarLedgerRecognizer v1.0.0-rc15
 // Local deterministic OCR-text parser for common Chinese payment screenshots.
 // Input: OCR text string. Output: structured suggestion only; never writes ledger data.
-const META={project:'StarLedgerRecognizer',version:'1.0.0-rc14',schema:3};
+const META={project:'StarLedgerRecognizer',version:'1.0.0-rc15',schema:3};
 
-const VERSION='1.0.0-rc14';
+const VERSION='1.0.0-rc15';
 const MAX_TEXT=32000;
 const MONEY_RE=/([+\-−]?)\s*(?:(¥|￥|RMB|CNY)\s*)?(\d{1,9}(?:,\d{3})*(?:\.\d{1,2})?)/gi;
 const MONEY_HINT=/金额|实付|实收|支付|付款|收款|到账|合计|总计|共计|原价|原金额|商品金额|订单金额|应付|优惠|红包抵扣|红包优惠|红包金额|立减|折扣|抵扣|减免|券|手续费|服务费|配送费|运费|退款|退回/i;
@@ -173,53 +173,149 @@ function detectDate(lines,context,evidence){
  return field(fallback,.2,'fallback-now')
 }
 
-// Description is a separate signal from merchant. Vision can flatten all labels
-// before all values, so use adjacency first and only a unique product-like line
-// as a fallback. Never turn UI labels, order IDs or rewards into a note.
-function detectDescription(lines,evidence){
- const label=/^(?:商品说明|商品名称|商品详情|交易说明|交易描述|付款说明|商品)\s*[:：]?\s*(.*)$/;
- const boundary=/^(?:支付奖励|账单管理|账单分类|标签|计入收支|备注|交易服务|账单服务|更多)/;
- function clean(value){
-  let s=String(value||'').replace(/[>＞›～~]+$/g,'').trim();
-  s=s.replace(/(?:立即领取|领取|已解锁|去兑换|开通记账本).*$/,'').trim();
-  if(!s||/^(?:商品说明|商品名称|商品详情|交易说明|交易描述|付款说明|商品)$/.test(s)||s.length<2||s.length>500||!/[\p{L}]/u.test(s)||boundary.test(s)||/^(?:支付时间|交易时间|付款方式|支付方式|当前状态|支付成功|付款成功|收款成功|支付奖励|请选择|添加|全部账单|商户名称|商家名称|商户全称|收款方|余额宝|零钱通?|商户单号|交易单号|订单号|收单机构|账单详情)/.test(s)||/^(?:20\d{2}[-年/]|[A-Za-z]*\d{8,})/.test(s)||/积分|贴纸|统计报告/.test(s))return '';
-  return s;
- }
- const labels=lines.map((s,i)=>label.test(s)?i:-1).filter(i=>i>=0);
- for(const i of labels){
-  const direct=clean(lines[i].match(label)[1]);
-  const value=direct||clean(lines[i+1]);
-  if(value){evidence.push('商品说明：'+value);return field(value,.9,'ocr-description',[lines[i],value])}
- }
- if(labels.length){
-  const start=labels[0]+1,end=lines.findIndex((s,i)=>i>start&&/^(?:账单管理|交易服务|账单服务)$/.test(s));
-  const candidates=lines.slice(start,end<0?lines.length:end).map(clean).filter(s=>s&&/(?:\d+(?:\.\d+)?\s*(?:元|粒|包|件|号|瓶|盒|袋|个)|电池|包邮)/.test(s));
-  if(candidates.length===1){evidence.push('分栏商品说明：'+candidates[0]);return field(candidates[0],.78,'ocr-description-column',candidates)}
- }
- return field('',0,'ocr-description');
+const OCR_NOTE_LABEL = /^(?:付款备注|支付备注|交易备注|用户备注|备注)(?:\s*:\s*|\s+|$)(.*)$/;
+const OCR_DESCRIPTION_LABEL = /^(?:商品说明|商品名称|商品详情|交易说明|交易描述|付款说明|转账说明|订单描述|摘要|用途|商品)(?:\s*:\s*|\s+|$)(.*)$/;
+const OCR_DETAIL_BOUNDARY = /^(?:账单管理|交易服务|账单服务|更多[～~…]*)$/;
+const OCR_OTHER_FIELD = /^(?:当前状态|(?:支付|付款|交易|退款|收款|到账|创建)时间|(?:支付|付款|收款|退款|到账)方式|交易金额|支付奖励|账单分类|分类|标签|计入收支|(?:商户|商家)(?:全称|名称)|收款方|交易对方|订单编号|(?:交易|商户|订单|支付)单号|订单号|收单机构)(?=$|[:\s])/;
+const OCR_CHROME = /^(?:请选择|添加(?:备注)?|未填写|暂无备注|无备注|无|全部账单|账单详情|交易详情|支付成功|付款成功|收款成功|余额宝|花呗|(?:微信)?零钱(?:通)?|查看往来记录)$/;
+const OCR_TIMESTAMP = /^20\d{2}[-年/]\d{1,2}[-月/]\d{1,2}/;
+const OCR_REWARD = /(?:立即领取|点击领取|已解锁|去兑换|开通记账本|领取\s*\d+\s*积分).*$/;
+
+function cleanDescription(value) {
+ const text = String(value || '').replace(OCR_REWARD, '').trim()
+  .replace(/^[：:\s]+|[>＞›～~]+$/g, '').trim();
+ if (!/\p{L}/u.test(text) || OCR_NOTE_LABEL.test(text) || OCR_DESCRIPTION_LABEL.test(text)
+     || OCR_DETAIL_BOUNDARY.test(text) || OCR_OTHER_FIELD.test(text) || OCR_CHROME.test(text)
+     || OCR_TIMESTAMP.test(text) || /^(?:[\p{L}\d-]*\d{8,}[\p{L}\d-]*|[A-Z]{2,}[\d-]{5,})$/iu.test(text)) return '';
+ return text.slice(0, 500);
 }
 
-// Select only existing parent/child paths. A tie stays unfilled. Keyword groups
-// bridge ordinary product words to category names without inventing taxonomy.
-function descriptionCategoryMatch(note,type,context,evidence){
- if(!note||!['支出','收入'].includes(type))return null;
- const history=historyRows(context).filter(r=>!r.currency||/^(?:人民币|CNY)$/i.test(r.currency));
- const learned=categoryHistoryMatch(note,'','',type,{history},[]);
- if(learned&&learned.debug.topShare>=.7){evidence.push('商品说明历史分类：'+learned.category.value+' / '+learned.subcategory.value);return learned}
- const map=new Map(),add=(c,s)=>{if(c&&s)map.set(c+'\0'+s,{category:c,subcategory:s})};
- for(const [c,subs] of Object.entries(context.categories?.[type]||{}))for(const s of subs)add(c,s);
- for(const r of historyRows(context))if(r.type===type&&(r.currency||'人民币').match(/^(?:人民币|CNY)$/i))add(r.category,r.subcategory);
- const groups=[['电池','日用','日用品','日用百货','百货','生活用品'],['咖啡','奶茶','饮品'],['早餐','午餐','晚餐','正餐','餐饮'],['地铁','公交','公共交通'],['打车','出租车','网约车'],['药品','买药','医药']];
- const value=compact(note),ranked=[];
- for(const path of map.values()){
-  const sub=compact(path.subcategory);let score=sub.length>=2&&value.includes(sub)?10+sub.length:0;
-  for(const words of groups)if(words.includes(sub)&&words.some(w=>value.includes(w)))score=Math.max(score,5);
-  if(score)ranked.push({...path,score});
+function findDescription(lines, label) {
+ for (const [i, line] of lines.entries()) {
+  const match = line.match(label);
+  if (!match) continue;
+  // Only use the next line for a bare label. An inline placeholder or ID
+  // should never cause the following field to be captured.
+  const value = cleanDescription(match[1] || lines[i + 1]);
+  if (value) return {value, line};
  }
- ranked.sort((a,b)=>b.score-a.score);
- const best=ranked[0];if(!best||ranked[1]?.score===best.score)return null;
- evidence.push('商品说明分类：'+best.category+' / '+best.subcategory);
- return {category:field(best.category,.76,'description-category',[note]),subcategory:field(best.subcategory,.76,'description-category',[note])};
+ return null;
+}
+
+function detectDescription(lines, context, evidence) {
+ const remark = findDescription(lines, OCR_NOTE_LABEL);
+ if (remark) {
+  evidence.push('OCR 备注：' + remark.value);
+  return field(remark.value, .96, 'ocr-note', [remark.line, remark.value]);
+ }
+ const description = findDescription(lines, OCR_DESCRIPTION_LABEL);
+ if (description) {
+  evidence.push('商品说明：' + description.value);
+  return field(description.value, .9, 'ocr-description', [description.line, description.value]);
+ }
+
+ // A flattened detail card can emit labels first, then timestamp, payment
+ // method and description in value order. Limit fallback to that region.
+ const labelIndex = lines.findIndex(line => OCR_DESCRIPTION_LABEL.test(line));
+ if (labelIndex < 0) return field('', 0, 'ocr-description');
+ const afterLabel = lines.slice(labelIndex + 1);
+ const boundary = afterLabel.findIndex(line => OCR_DETAIL_BOUNDARY.test(line));
+ const detail = boundary < 0 ? afterLabel : afterLabel.slice(0, boundary);
+ const timeIndex = detail.findIndex(line => OCR_TIMESTAMP.test(line));
+ if (timeIndex < 0) return field('', 0, 'ocr-description');
+ const values = detail.slice(timeIndex + 1);
+ const payment = values[0]?.replace(/[>＞›]+$/, '').trim();
+ const isPayment = /^(?:余额宝|花呗|(?:微信)?零钱(?:通)?|支付宝余额|账户余额)$/.test(payment)
+  || BANK_ALIASES.some(([, aliases]) => aliases.some(bank => payment?.startsWith(bank)))
+  || (Array.isArray(context.accounts) && context.accounts.some(account => payment && payment === (account?.name || account)));
+ const positioned = isPayment ? cleanDescription(values[1]) : '';
+ const candidates = values.map(cleanDescription).filter(line =>
+  /(?:\d+(?:\.\d+)?\s*(?:元|粒|包|件|号|瓶|盒|袋|个)|包邮)/.test(line));
+ const unique = positioned ? [positioned] : [...new Set(candidates)];
+ if (unique.length === 1) {
+  evidence.push('分栏商品说明：' + unique[0]);
+  return field(unique[0], .78, 'ocr-description-column', unique);
+ }
+ return field('', 0, 'ocr-description');
+}
+
+function existingCategoryPaths(type, context, history) {
+ const paths = new Map();
+ const add = (category, subcategory) => {
+  if (category && subcategory) paths.set(JSON.stringify([category, subcategory]), {category, subcategory});
+ };
+ for (const [category, subs] of Object.entries(context.categories?.[type] || {})) {
+  for (const subcategory of subs) add(category, subcategory);
+ }
+ for (const row of history) {
+  if (row.type === type) add(row.category, row.subcategory);
+ }
+ return [...paths.values()];
+}
+
+function explicitCategoryMatch(lines, paths) {
+ const label = /^(?:账单分类|交易分类|分类)(?:\s*:\s*|\s+|$)(.*)$/;
+ const matches = new Set();
+ for (const [i, line] of lines.entries()) {
+  const match = line.match(label);
+  if (!match) continue;
+  const values = match[1] ? [match[1]] : [lines[i + 1]];
+  if (!match[1] && lines[i + 1] === '标签') {
+   const columnValue = lines.slice(i + 2, i + 6).find(value => !/^(?:已解锁|开通记账本)/.test(value));
+   if (/[>＞›]$/.test(columnValue || '')) values.push(columnValue);
+  }
+  for (const value of values.filter(Boolean)) {
+   const names = value.replace(/[>＞›]+$/, '').trim().split(/\s*(?:\/|／|>|＞|→|·| - )\s*/).map(compact);
+   for (const path of paths) {
+    const parent = compact(path.category), child = compact(path.subcategory);
+    if (names.length === 2 ? names[0] === parent && names[1] === child : names[0] === child || names[0] === parent) matches.add(path);
+   }
+  }
+ }
+ return matches.size === 1 ? [...matches][0] : null;
+}
+
+// OCR category fields and a unique description match have priority. History
+// supplies a category only when the OCR has no clear existing path.
+function classifyDescription(lines, note, type, context, evidence) {
+ if (!['支出', '收入'].includes(type)) return null;
+ const history = historyRows(context).filter(row => !row.currency || /^(?:人民币|CNY)$/i.test(row.currency));
+ const paths = existingCategoryPaths(type, context, history);
+ const result = (path, confidence, source, detail) => ({
+  category: field(path.category, confidence, source, [detail]),
+  subcategory: field(path.subcategory, confidence, source, [detail])
+ });
+ const explicit = explicitCategoryMatch(lines, paths);
+ if (explicit) {
+  evidence.push('OCR 账单分类：' + explicit.category + ' / ' + explicit.subcategory);
+  return result(explicit, .94, 'ocr-category', '账单分类');
+ }
+ if (!note) return null;
+
+ const keywords = [
+  ['电池', '日用', '日用品', '日用百货', '百货', '生活用品'],
+  ['咖啡', '奶茶', '饮品'], ['早餐', '午餐', '晚餐', '正餐', '餐饮'],
+  ['地铁', '公交', '公共交通'], ['打车', '出租车', '网约车'], ['药品', '买药', '医药']
+ ];
+ const value = compact(note);
+ const ranked = paths.map(path => {
+  const sub = compact(path.subcategory);
+  const exact = sub.length >= 2 && value.includes(sub);
+  const related = keywords.some(words => words.includes(sub) && words.some(word => value.includes(word)));
+  return {path, score: exact ? 10 + sub.length : related ? 5 : 0};
+ }).sort((a, b) => b.score - a.score);
+ const best = ranked[0];
+ if (best?.score && best.score > (ranked[1]?.score || 0)) {
+  evidence.push('商品说明分类：' + best.path.category + ' / ' + best.path.subcategory);
+  return result(best.path, .76, 'description-category', note);
+ }
+
+ const learned = categoryHistoryMatch(note, '', '', type, {history}, []);
+ if (learned?.debug.topShare >= .7) {
+  evidence.push('商品说明历史分类：' + learned.category.value + ' / ' + learned.subcategory.value);
+  return learned;
+ }
+ return null;
 }
 
 function cleanMerchant(v){
@@ -256,11 +352,11 @@ function matchHistoricalMerchant(text,candidates,context){
  }
  return best&&best.score>=112?best:null
 }
-function detectMerchant(lines,platform,evidence,context={}){
+function detectMerchant(lines,platform,evidence,context={},hasDescription=false){
  const defs=[
   {re:/^(?:商户全称|商户名称|商家名称|收款方|交易对象|交易对方)\s*[:：]?\s*(.*)$/i,score:.96},
   {re:/^(?:商家|对方)\s*[:：]?\s*(.*)$/i,score:.9},
-  {re:/^(?:商品说明|商品)\s*[:：]?\s*(.*)$/i,score:.72}
+  ...(!hasDescription?[{re:/^(?:商品说明|商品)\s*[:：]?\s*(.*)$/i,score:.72}]:[])
  ];
  let candidates=[];
  for(let i=0;i<lines.length;i++)for(let d of defs){
@@ -286,16 +382,14 @@ function detectMerchant(lines,platform,evidence,context={}){
  }
  candidates.sort((a,b)=>b.confidence-a.confidence||a.line-b.line);
 
- // Prefer the user's own historical merchant vocabulary. This is deliberately
- // done against the whole OCR text because iOS OCR may flatten two-column rows
- // in an order that makes label/value adjacency unreliable.
- let historical=matchHistoricalMerchant(lines.join('\n'),candidates,context);
+ // History supplies a fallback when the OCR has no clear merchant.
+ let best=candidates[0];
+ let historical=(!best||best.confidence<.78)&&matchHistoricalMerchant(lines.join('\n'),candidates,context);
  if(historical){
   evidence.push('历史商家匹配：'+historical.name+' ← '+historical.why);
   return {...field(historical.name,.99,'merchant-history',[historical.why]),matchedHistory:true}
  }
 
- let best=candidates[0];
  if(best)evidence.push('商家/对方：'+best.value);
  return best?{...field(best.value,best.confidence,'merchant-label',[best.text]),matchedHistory:false}:{...field('',0,'merchant-label'),matchedHistory:false}
 }
@@ -939,7 +1033,8 @@ function rc12MultiRecords(base,text,lines,amountInfo,transfer){
 }
 function recognizeSingle(source,context={}){
  let text=cleanText(source),lines=linesOf(text),evidence=[],warnings=[];
- let platform=detectPlatform(text,lines,evidence),transfer=detectUnionPayTransfer(text,lines,context,evidence)||detectTransfer(text,lines,context,evidence),type=transfer?.type||detectType(text,evidence),amountInfo=detectAmounts(lines,evidence,warnings),date=detectDate(lines,context,evidence),merchant=transfer?field('',1,'transfer-no-merchant'):detectMerchant(lines,platform.value,evidence,context),account=transfer?.account||detectAccount(text,lines,platform.value,context,evidence),account2=transfer?.account2||field('',0,'account2-rules');
+ const note=detectDescription(lines,context,evidence);
+ let platform=detectPlatform(text,lines,evidence),transfer=detectUnionPayTransfer(text,lines,context,evidence)||detectTransfer(text,lines,context,evidence),type=transfer?.type||detectType(text,evidence),amountInfo=detectAmounts(lines,evidence,warnings),date=detectDate(lines,context,evidence),merchant=transfer?field('',1,'transfer-no-merchant'):detectMerchant(lines,platform.value,evidence,context,!!note.value),account=transfer?.account||detectAccount(text,lines,platform.value,context,evidence),account2=transfer?.account2||field('',0,'account2-rules');
  if(platform.confidence<.6)warnings.push('支付平台识别置信度较低');
  if(type.confidence<.6)warnings.push('收支类型识别置信度较低，当前按支出预填');
  if(!amountInfo.amount.value&&amountInfo.amount.value!==0)warnings.push('未找到可靠的主金额');
@@ -947,8 +1042,9 @@ function recognizeSingle(source,context={}){
  if(!merchant.value&&!transfer)warnings.push('未可靠识别商家/交易对象');
  if(account.value&&!account.matched&&Array.isArray(context.accounts)&&context.accounts.length)warnings.push('识别到付款方式，但未匹配现有账户：'+account.suggested);
  if(amountInfo.amounts.refund!=null&&!transfer){if(type.value==='支出')type=field('收入',Math.max(type.confidence,.72),'refund-override',['退款金额']);amountInfo.amount=field(round2(amountInfo.amounts.refund),.9,'refund-amount',['退款金额']);evidence.push('退款金额存在：主金额采用退款金额')}
- let note=transfer?field('',1,'transfer-no-note'):detectDescription(lines,evidence);
- let historyCategory=transfer?null:(note.value?descriptionCategoryMatch(note.value,type.value,context,evidence):categoryHistoryMatch(text,merchant.value,account.value,type.value,context,evidence)),category=historyCategory?.category||field('',0,transfer?'transfer-no-category':'history-category'),subcategory=historyCategory?.subcategory||field('',0,transfer?'transfer-no-category':'history-category');
+ let historyCategory=transfer?null:classifyDescription(lines,note.value,type.value,context,evidence);
+ if(!transfer&&!note.value&&!historyCategory)historyCategory=categoryHistoryMatch(text,merchant.value,account.value,type.value,context,evidence);
+ let category=historyCategory?.category||field('',0,transfer?'transfer-no-category':'history-category'),subcategory=historyCategory?.subcategory||field('',0,transfer?'transfer-no-category':'history-category');
  let amountHistoryMatched=false,historyPredictionMatched=false,historySuggestions=[];
  if(!transfer&&!note.value&&!historyCategory&&amountInfo.amount.confidence>=.65&&type.confidence>=.6&&!warnings.some(w=>w.includes('多个接近的主金额候选'))){
   let match=amountHistoryMatch(amountInfo.amount.value,type.value,account,context,evidence);
