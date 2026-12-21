@@ -18,7 +18,7 @@ Cloudflare Pages 与 GitHub Pages 可以从同一 `main` 分支各自自动发�
 | 构建命令 | `node scripts/build-site.mjs` |
 | 构建输出目录 | `dist` |
 
-`dist` 仅包含运行网页需要的 11 个静态文件，不会把测试、文档、Worker 源码或项目配置作为网站资源公开。Cloudflare Pages 项目与已有的 `starledger-webdav-relay` Worker 是两个独立项目；这里不要选“创建 Worker”，也不要在 Pages 项目填写坚果云密码或同步令牌。以后 `main` 更新时两站会分别发布，时间可能短暂不同；GitHub 故障期间 Cloudflare 已发布的网页仍可访问，但新版本可能要等代码源恢复才能发布。
+`dist` 由构建脚本生成，包含正式 paper 渲染器、字体、离线缓存和历史恢复资源；不发布项目根目录的交接文档、测试或 Worker 源码。Cloudflare Pages 项目与已有的 `starledger-webdav-relay` Worker 是两个独立项目；这里不要选“创建 Worker”，也不要在 Pages 项目填写坚果云密码或同步令牌。以后 `main` 更新时两站会分别发布，时间可能短暂不同；GitHub 故障期间 Cloudflare 已发布的网页仍可访问，但新版本可能要等代码源恢复才能发布。
 
 新网址的浏览器存储与 GitHub Pages 分开。**先在旧网址导出完整 ZIP，确认备份可读，再在新网址恢复；不要仅凭新站首页正常就清除旧站数据。**现有 Worker 已允许 `https://starledger-web-dhp.pages.dev`；确认 Worker 的 Production 部署更新后，在新网址的设置页重新填写原 Worker 地址及同步令牌，测试连接并读取云端备份。若以后换成自定义域名，可在 Worker 的 Production `Settings → Runtime variables and secrets` 添加普通变量 `PAGES_ORIGIN`，值为该域名的 HTTPS 来源（不含路径）。Worker 同时保留旧 GitHub Pages 来源。不要把令牌发到聊天或提交进仓库。
 
@@ -27,7 +27,7 @@ Cloudflare Pages 与 GitHub Pages 可以从同一 `main` 分支各自自动发�
 ### 记账与整理
 
 - 记录支出、收入、转账和借贷，支持分类、小类、账户、账本、商家、备注与标签。
-- 支持多币种和手动汇率，人民币统计与原币金额各自保留。
+- 支持多币种、账单日期参考汇率和手动汇率，人民币统计与原币金额各自保留。
 - 支持账单编辑、删除、批量选择与批量修改。
 - 账本名称、图标（包括 Emoji）和排序均可调整。
 
@@ -50,14 +50,14 @@ Cloudflare Pages 与 GitHub Pages 可以从同一 `main` 分支各自自动发�
 
 ### 本地 OCR 文本解析
 
-- `recognizer.js` 可解析常见中文支付账单的 OCR 文本，并生成待确认的结构化记账建议。
+- `paper/domain/recognizer.js` 可解析常见中文支付账单的 OCR 文本，并生成待确认的结构化记账建议。
 - 识别逻辑在浏览器本地运行，不上传截图文字，也不会绕过确认直接写入账本。
 - 当前主要覆盖微信、支付宝、云闪付等常见账单文本；识别结果仍需人工核对。
 
 ### 多主账本与完整备份
 
 - 同一浏览器内可保存并切换多个主账本。
-- 桌面 Chrome／Edge 可通过 File System Access API 连接 StarLedger 工作区文件夹。
+- 桌面 Chrome／Edge 可通过 File System Access API 连接 StarLedger 工作区文件夹，显式读取核对并写回桌面增量。
 - 可导出单个账本 CSV，也可导出包含所有本地主账本、配置、关联关系和备份摘要的完整 ZIP。摘要记录备份设备、时间、各主账本笔数及账本内容码。
 - 可把 ZIP 手动存入 WebDAV 客户端或网盘同步的文件夹，再在另一台设备读取；也可以使用自行部署的 Cloudflare Worker，手动或自动备份、读取坚果云上的 ZIP。网页不直接连接 WebDAV 服务器。
 - 导入前可查看备份内容，选择合并导入或覆盖恢复。已有本机数据时会先在当前浏览器建立一个恢复点；设置页可恢复导入前数据。
@@ -65,7 +65,7 @@ Cloudflare Pages 与 GitHub Pages 可以从同一 `main` 分支各自自动发�
 
 手动跨设备流程：在设备 A 的“设置 → 数据与备份”填写设备名称，点击“导出完整备份 ZIP”。浏览器会先把文件下载到本机；随后由你放进网盘或 WebDAV 同步文件夹。在设备 B 下载该 ZIP 后用“读取完整备份 ZIP”打开，检查设备、时间、账本和笔数，再选择合并或覆盖。两台设备有同名账本时，合并按账单 ID 和更新时间保留较新的账单；时间相同则以导入文件为准。同名账本的设置以导入文件为准，关联关系按更新时间选取。**完整 ZIP 只包含当前可见账单，不含删除标记；把旧 ZIP 与当前账本合并时，已删除账单可能重新出现。**需要让本机完全采用备份内容时，检查预览后选择“覆盖恢复”；合并后请核对笔数和关键账户余额。
 
-账户改名或删除在浏览器本地会将流水和账户配置一并提交。连接外部工作区时，网页会先在当前浏览器建立完整恢复点；若外部 CSV 或 JSON 写入中断，会停止工作区连接并提示到设置页恢复。外部文件无法跨文件原子提交，恢复点仍在当前浏览器中，因此重要操作前请另行导出完整 ZIP，并在隔离浏览器中试读恢复后再清理原数据。
+账户改名或删除通过浏览器本地快照一起提交流水和账户配置。外部工作区显式写回前会核对目录内容并生成写前 ZIP；写入失败尝试回退外部文件，回退失败时使用写前 ZIP 恢复。外部文件无法跨文件原子提交，重要操作前仍请另行导出完整 ZIP，并在隔离浏览器中试读恢复。
 
 ### 可选：坚果云 + Cloudflare Worker 备份
 
@@ -98,13 +98,13 @@ StarLedger 采用 local-first 架构：
 
 ## 技术实现
 
-项目使用原生 Web 技术，不依赖前端框架或打包器，可直接作为静态网站部署。
+项目使用原生 Web 技术，正式页面加载 `paper/app.js`；生产静态资源由 `scripts/build-site.mjs` 生成。
 
 | 层 | 实现 |
 | --- | --- |
 | 页面与样式 | 原生 HTML/CSS、响应式布局、深浅色主题、移动端底部导航 |
 | 应用核心 | 原生 JavaScript，负责状态、记账、统计、筛选、导入导出与 IndexedDB |
-| 本地存储 | IndexedDB；localStorage 仅作为存储不可用时的应急回退 |
+| 本地存储 | 正式版 IndexedDB 快照与版本冲突检查；设备设置使用 localStorage |
 | 工作区 | File System Access API；按账单 ID 与更新时间合并 CSV 来源 |
 | OCR 解析 | 独立的确定性本地解析器，不访问网络、不直接写账本 |
 | 完整备份 | 自有轻量 ZIP 容器实现，支持 stored 导出、stored/deflate 导入、CRC32 校验和 SHA-256 内容码 |
@@ -114,14 +114,12 @@ StarLedger 采用 local-first 架构：
 
 主要文件职责：
 
-- `app.js`：账单数据、IndexedDB、工作区、页面渲染和核心业务流程。
-- `recognizer.js`：OCR 文本的本地结构化解析。
-- `ui-runtime.js`：页面切换、浮层、移动交互和浏览器兼容控制。
-- `books-stats.js`：账本页与月／年统计控制。
-- `ui-foundation.css`：共享视觉规范和响应式页面样式。
-- `mobile-compat.css`：iPhone Safari 的最终兼容覆盖层。
-- `backup-zip.js`：完整备份 ZIP 的创建、读取与校验。
-- `sw.js`：离线资源缓存与版本更新。
+- `paper/app.js`：正式渲染、导航、记账草稿及保存提交。
+- `paper/domain/`：账单、CSV、关系、存储、迁移、ZIP、OCR、汇率、推荐与小组件计算。
+- `paper/dialog-viewport.js` / `paper/workflows.css`：正式版 dialog 与键盘兼容。
+- `paper/connections.js`：目录和云备份的核对、同步与交互。
+- `paper/sw-template.txt` / `scripts/build-site.mjs`：离线缓存与生产构建。
+- 根目录旧运行模块和 `legacy-ui.html` 用于历史恢复及兼容性测试，不是当前正式界面。
 
 更详细的维护边界见 [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)。AI 或 coding agent 修改项目前必须先阅读 [AGENTS.md](./AGENTS.md)。
 
@@ -145,24 +143,27 @@ StarLedger 采用 local-first 架构：
 
 ## 浏览器差异
 
-- 桌面 Chrome／Edge：支持连接文件夹并持续读写工作区。
+- 桌面 Chrome／Edge：支持连接文件夹，显式读取并写回桌面增量；写回前需要重新核对。
 - iPhone／iPad Safari：不支持 `showDirectoryPicker()`，可读取文件夹快照或导入完整 ZIP；之后的数据保存在浏览器本地，无法在后台持续写回 iCloud／网盘文件夹。
 - 其他现代浏览器：核心记账、统计、IndexedDB 和 ZIP 备份可用；文件夹连接能力取决于浏览器是否实现 File System Access API。
 
 ## 本地运行与验证
 
-项目没有安装依赖。请通过 HTTP 服务打开，不要直接双击 `index.html`：
+运行时不依赖前端框架；请构建后通过 HTTP 服务打开，不要直接双击 `index.html`：
 
 ```bash
 cd starledger-web
-python3 -m http.server 4173
+npm run build
+python3 -m http.server 4173 --directory dist
 ```
 
 然后访问 `http://127.0.0.1:4173/`。
 
-提交前的基础校验：
+提交前的基础校验（另按 `pages.yml` 选择相关 Chromium/WebKit 回归）：
 
 ```bash
+npm test
+npm run build
 node --check app.js
 node --check ui-runtime.js
 node --check books-stats.js
