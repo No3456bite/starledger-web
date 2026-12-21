@@ -1,7 +1,7 @@
 # StarLedger Project Rules
 
 > This file is the operating contract for any AI assistant or coding agent working on StarLedger.
-> Read this file **before changing code**. Then read `docs/ARCHITECTURE.md` for the current module boundaries.
+> Read this file **before changing code**. Then read `docs/CODEX_HANDOFF.md` for the short handoff and the relevant sections of `docs/ARCHITECTURE.md` for module boundaries.
 >
 > 本文件优先级高于“顺手优化”“看起来更漂亮”“一次多修几个问题”等临时冲动。
 > 项目的首要目标不是追求最漂亮的代码，而是：**保持现有功能稳定，让每次改动局部、可验证、可回退。**
@@ -12,14 +12,15 @@
 
 不要先搜关键词然后哪里像就改哪里。先确定问题的 owner：
 
-- `app.js`：账本数据、状态、IndexedDB / workspace、主渲染、记一笔核心流程、统一滚动入口。
-- `recognizer.js`：OCR 识别、文本解析、字段映射规则。
-- `ui-runtime.js`：页面切换、滑动、动画、浮动控件、浏览器交互、visualViewport 等 UI 运行逻辑。
-- `books-stats.js`：账本页和月/年统计相关控制逻辑。
-- `mobile-compat.css`：iPhone / Safari browser-tab 的最终兼容覆盖层。
-- `index.html`：静态页面骨架和仍然保留的历史 CSS 层；不要继续向里面追加新的 JS patch。
-- `sw.js`：离线缓存和运行资源版本。
-- `scripts/validate-build.mjs`：构建期不变量检查。
+- `index.html` + `paper/app.js`：正式页面骨架、渲染、导航、入账草稿与提交入口。
+- `paper/domain/ledger.js`、`csv.js`、`workspace.js`、`relations.js`：资金计算、CSV、主账本及关系的业务边界；不要重复公式。
+- `paper/domain/store.js` / `migrate.js`：正式 IndexedDB 快照、版本冲突与旧账本迁移。
+- `paper/domain/recognizer.js` / `paper/ocr-handoff.js`：本地 OCR 解析与快捷指令交接；根目录解析器需保持一致。
+- `paper/dialog-viewport.js` / `paper/workflows.css`：正式原生 dialog、键盘及滚动兼容；不要加载旧 viewport controller。
+- `paper/domain/backup.js` / `paper/connections.js`：ZIP 语义、外部目录、云备份与冲突核对。
+- `paper/domain/fx.js`、`entry-suggestions.js`、`widget.js`：汇率、历史推荐和小组件派生数据。
+- `paper/sw-template.txt` / `scripts/build-site.mjs`：正式离线缓存和部署产物；`paper-tests/`、`scripts/validate-build.mjs`：回归验证。
+- 根目录旧 `app.js`、`ui-runtime.js`、`books-stats.js`、`mobile-compat.css`、`legacy-ui.html`：历史恢复与测试，非正式渲染器。
 
 如果一个问题无法在它的 owner 内解决，先判断是不是边界设计有问题，再跨层修改。
 
@@ -32,8 +33,8 @@
 - 页面滚动统一使用现有 page scroll helpers，不要有的地方改 `scrollTop`、有的地方 `window.scrollTo`、有的地方 `#content.scrollTo`。
 - 页面切换应走现有导航/切页流程。
 - Overlay / modal 应复用现有生命周期。
-- Safari browser chrome 问题优先在 `mobile-compat.css` / 对应 UI controller 内解决。
-- OCR 解析只在 `recognizer.js` 发展，不复制一套到 UI。
+- 正式 Safari dialog 几何问题在 `paper/dialog-viewport.js` / `paper/workflows.css` 内解决；旧 `mobile-compat.css` 仅用于历史界面。
+- OCR 解析在 `paper/domain/recognizer.js` 维护，与根目录兼容副本保持一致（已有测试）；不复制到 UI。
 
 如果发现已经存在两套实现，先收口，再继续增加功能。
 
@@ -120,6 +121,8 @@ StarLedger 的 CSS 有历史包袱，不能用“看起来重复”作为删除�
 
 ### Safari browser-tab
 
+正式 paper 界面使用 `paper/dialog-viewport.js` 与 `paper/workflows.css`。以下旧兼容层规则仅适用于 `legacy-ui.html`，禁止移植到正式原生 dialog：
+
 `mobile-compat.css` 是最终兼容层，加载顺序必须晚于历史 inline styles。
 
 它负责：
@@ -135,6 +138,8 @@ StarLedger 的 CSS 有历史包袱，不能用“看起来重复”作为删除�
 如果新的 Safari 修复需要改这里，必须写注释说明“它防止什么具体失败”。
 
 ## 6. JavaScript 架构规则
+
+正式模块按 §1.1 和 `docs/ARCHITECTURE.md` 的 Active paper renderer 维护。以下根目录模块规则只用于历史恢复及兼容测试：
 
 ### app.js
 
@@ -181,15 +186,7 @@ OCR 修改必须优先用已知样本/fixture 验证旧识别能力没有退化�
 
 ## 8. Service Worker 规则
 
-新增或改名运行资源时：
-
-- 更新 `sw.js` precache；
-- 同步更新资源 query version；
-- bump cache key；
-- 更新 validator；
-- 确认 Pages 部署成功。
-
-不要出现 HTML 已引用新文件，但旧 Service Worker 仍缓存旧运行组合的情况。
+正式网站由 `node scripts/build-site.mjs` 构建 `dist`。构建根据 paper 运行资源生成缓存标识，并由 `paper/sw-template.txt` 生成 `sw.js`；新增带查询参数的资源时确认对应预缓存路径。不要手工改生成物来绕过构建。运行 `npm test`、构建与相关浏览器回归；浏览器缓存更新不可中断草稿。历史根目录资源另遵守旧缓存/validator 规则。
 
 ## 9. 回归测试优先级
 
