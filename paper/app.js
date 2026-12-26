@@ -11,7 +11,7 @@ migrateDeviceSettings();
 import * as storage from './domain/store.js';
 import * as R from './domain/relations.js';
 import * as W from './domain/workspace.js';
-import {createFeatures} from './features.js?v=widget4';
+import {createFeatures} from './features.js?v=widget5';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dialogViewport=manageDialogViewport($('#dialog'));
 const moneyFormat=new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});const money=n=>moneyFormat.format(Number(n||0));
@@ -152,11 +152,25 @@ function openSettingsPanel(title,body){const root=$('.settings-root');if(!root)r
 function download(name,text,type){const url=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 let ocrInbox;try{ocrInbox=createOCRInbox(sessionStorage)}catch{ocrInbox=createOCRInbox({getItem:()=>null,setItem:()=>{},removeItem:()=>{}})}let ocrOpening=false;
 // Widget deep links open the existing entry flow; never replace a live draft.
-function openEntryFromLink(){
- if(location.hash!=='#entry'||!state)return false;
- if(draft||$('#dialog').open||ocrInbox.peek()){history.replaceState(null,'',location.pathname+location.search+'#'+page);toast('请先完成当前操作，再记一笔');return true}
+async function openWidgetLink(){
+ const link=/^#widget-(entry|home)=(.*)$/.exec(location.hash);
+ if(!state||(!link&&location.hash!=='#entry'))return false;
+ const entry=!link||link[1]==='entry';
+ history.replaceState(null,'',location.pathname+location.search+'#'+page);
+ if(draft||$('#dialog').open||ocrInbox.peek()||saving){toast('请先完成当前操作，再打开账本');return true}
+ if(link){
+  let name;
+  try{name=decodeURIComponent(link[2])}catch{toast('小组件账本链接无效');return true}
+  if(name!==state.prefs.mainName){
+   if(!Object.hasOwn(state.otherLedgers||{},name)){toast('此浏览器中未找到小组件绑定的账本，请核对站点和账本');return true}
+   try{await commit(n=>W.switchTo(n,name))}catch(e){toast(e.message);return true}
+   if(draft||$('#dialog').open||ocrInbox.peek()||location.hash!=='#'+page)return true;
+  }
+ }
  history.replaceState(null,'',location.pathname+location.search+'#home');
- hideRecordActions();page='home';render();startEntry();return true
+ hideRecordActions();relationSelection=null;page='home';render();window.scrollTo(0,0);
+ if(entry)startEntry();
+ return true
 }
 function captureIncomingOCR(){if(!isOCRHash(location.hash))return false;hideRecordActions();try{ocrInbox.add(decodeOCRHash(location.hash));history.replaceState(null,'',location.pathname+location.search+'#'+page)}catch(e){toast(e.message)}return true}
 function recognizeOCRText(text){const parser=window.StarLedgerRecognizer;if(!parser?.recognize)throw Error('识别器尚未就绪，请稍后重试');return parser.recognize(text,{rows:state.rows,historyRows:state.rows,categories:Object.fromEntries(['支出','收入'].map(type=>[type,L.categoryMap(state,type)])),accounts:Object.keys(state.prefs.accountProfiles),accountAliases:state.prefs.accountAliases||{}})}
@@ -256,9 +270,9 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
 
 $('#dialog').addEventListener('cancel',e=>{e.preventDefault();requestClose()});
 $('#dialog').addEventListener('click',e=>{if(e.target===$('#dialog')){const r=e.target.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)requestClose()}});
-window.addEventListener('hashchange',()=>{if(openEntryFromLink())return;if(captureIncomingOCR()){openPendingOCR();return}hideRecordActions();relationSelection=null;scrollIntent=false;const previous=page;scrollPositions[previous]=window.scrollY;const next=nav.some(([id])=>id===location.hash.slice(1))?location.hash.slice(1):'home',direction=nav.findIndex(([id])=>id===next)>=nav.findIndex(([id])=>id===previous)?1:-1;navigatePage($('#main'),()=>{page=next;render();window.scrollTo(0,scrollPositions[page]||0)},direction)});
+window.addEventListener('hashchange',async()=>{if(await openWidgetLink())return;if(captureIncomingOCR()){openPendingOCR();return}hideRecordActions();relationSelection=null;scrollIntent=false;const previous=page;scrollPositions[previous]=window.scrollY;const next=nav.some(([id])=>id===location.hash.slice(1))?location.hash.slice(1):'home',direction=nav.findIndex(([id])=>id===next)>=nav.findIndex(([id])=>id===previous)?1:-1;navigatePage($('#main'),()=>{page=next;render();window.scrollTo(0,scrollPositions[page]||0)},direction)});
 setTheme(theme);icons();captureIncomingOCR();
-try{state=await storage.read();if(!state){const fresh=await initialState();try{await storage.write(fresh,-1);state=fresh}catch(e){state=await storage.read();if(!state)throw e}}state=W.upgrade(state);page=nav.some(([id])=>id===location.hash.slice(1))?location.hash.slice(1):'home';render();document.documentElement.dataset.ready='true';await openPendingOCR();openEntryFromLink()}catch(e){$('#main').innerHTML=`<div class="empty"><h1>账簿暂时无法打开</h1><p>${esc(e.message)}</p><p>旧数据仍保留。请先在旧版页面核对并导出备份，再返回重试。</p><p><a class="text-link" href="legacy-ui.html">打开旧版核对与备份</a></p></div>`}
+try{state=await storage.read();if(!state){const fresh=await initialState();try{await storage.write(fresh,-1);state=fresh}catch(e){state=await storage.read();if(!state)throw e}}state=W.upgrade(state);page=nav.some(([id])=>id===location.hash.slice(1))?location.hash.slice(1):'home';render();document.documentElement.dataset.ready='true';await openPendingOCR();await openWidgetLink()}catch(e){$('#main').innerHTML=`<div class="empty"><h1>账簿暂时无法打开</h1><p>${esc(e.message)}</p><p>旧数据仍保留。请先在旧版页面核对并导出备份，再返回重试。</p><p><a class="text-link" href="legacy-ui.html">打开旧版核对与备份</a></p></div>`}
 // A versioned shell supports local ledger use offline; drafts are never reloaded on update.
 if('serviceWorker' in navigator){const hadController=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!hadController||$('#app-update'))return;const update=document.createElement('button');update.id='app-update';update.textContent='新版已就绪 · 点击刷新';update.addEventListener('click',()=>{if(draft||$('#dialog').open){toast('请先完成当前操作，再刷新');return}location.reload()});document.body.append(update)});navigator.serviceWorker.register('./sw.js').then(registration=>{let checked=Date.now();document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-checked>60000){checked=Date.now();registration.update().catch(()=>{})}})}).catch(()=>{})}
 

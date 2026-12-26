@@ -1,7 +1,7 @@
 import {WidgetModel as M} from './widget-model.js';
 import {widgetSnapshot} from './domain/widget.js?v=widget3';
 export function createWidgetSettings({open, esc, request, quickBackup, state, cloudDialog, toast, commit}) {
-  const scriptUrl = new URL('./scriptable/StarLedgerWidget.js?v=4', import.meta.url).href;
+  const scriptUrl = new URL('./scriptable/StarLedgerWidget.js?v=5', import.meta.url).href;
   let draft, size='small', masked=false, codePromise;
   globalThis.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener('change',()=>{const root=document.querySelector('.widget-settings');if(root&&draft)preview(root)});
   function generated(){return (codePromise ||= fetch(scriptUrl).then(r=>{if(!r.ok)throw Error('脚本下载失败');return r.text()})).then(code=>code.replace('const LOCAL_WIDGET_CONFIG = null;', 'const LOCAL_WIDGET_CONFIG = '+JSON.stringify(M.normalize(draft))+';'));}
@@ -46,9 +46,9 @@ export function createWidgetSettings({open, esc, request, quickBackup, state, cl
         <li><b>保存一次云备份。</b>点“立即备份并更新”，按提示核对云端差异。旧备份没有摘要时，此按钮会更新备份格式。</li>
         <li><b>安装 Scriptable 并添加脚本。</b>在 App Store 安装 Scriptable；<a href="${esc(scriptUrl)}" download="StarLedgerWidget.js">下载小组件脚本</a>，或<button type="button" class="text-link" data-action="widget-script">复制脚本代码</button>。打开 Scriptable → ＋ → 粘贴代码 → 命名“星账本小组件” → 运行。</li>
         <li><b>连接星账本。</b>先保存自定义配置并备份，再复制脚本到 Scriptable，最后生成并复制连接配置。运行脚本时会尝试读取剪贴板，你也可以手动粘贴。账本默认采用当前主账本；主次指标以后在网页编辑并备份即可更新。凭据保存在 Scriptable 钥匙串里。</li>
-        <li><b>添加到主屏幕。</b>长按桌面空白 → 编辑 / 添加小组件 → Scriptable → 选择小号或中号 → 添加。长按组件 → 编辑小组件 → Script 选“星账本小组件”。两种尺寸使用同一脚本，可以同时添加比较。小号点整张、中号点顶部“重载”，直接在 Scriptable 读取并预览云备份。中号 ↗ 打开首页，＋ 打开“记一笔”。iOS 小号组件不支持分区点击。</li>
+        <li><b>添加到主屏幕。</b>长按桌面空白 → 编辑 / 添加小组件 → Scriptable → 选择小号或中号 → 添加。长按组件 → 编辑小组件 → Script 选“星账本小组件”。两种尺寸使用同一脚本，可以同时添加比较。小号整张打开绑定账本。中号左半边“记一笔”，右半边打开绑定账本，只有右上角“刷新”框会进入 Scriptable 重读云备份。iOS 小号组件不支持分区点击。</li>
       </ol></details>
-      <details class="backup-advanced"><summary>何时更新？数字如何计算？</summary><p class="notice">自动备份仅在网页可见且没有正在编辑的弹窗时运行；修改稳定至少 5 秒，自动上传间隔至少 5 分钟。小组件在 iOS 下次允许刷新时读取这份备份，不能保证即时刷新。关闭网页后仍可查看已备份数据。</p><p class="notice">净资产 / 总资产沿用账户校准、隐藏账户和汇率规则；支出与预算分别沿用首页口径，不计预算的支出仍计入花销。自定义账期也会保留。缺汇率时显示“待换算”，账户待校准时显示“待核实”。跨账期未备份会明确显示旧账期。</p><p class="notice">断网时使用上次缓存并标“离线”；离线或备份超过一天时显示备份时间。重载后仍旧，请点“立即备份并更新”；可用本页“检查云端金额”查看数据来源。重新运行脚本可手动刷新、切换账本或预览大小。当前支持 20 MiB 以内的完整备份。超过可用宽度的金额用“万 / 亿”显示，字号与位置保持不变；极端超长金额显示“数额过长”，完整金额请到网页核对。</p></details>
+      <details class="backup-advanced"><summary>何时更新？数字如何计算？</summary><p class="notice">自动备份仅在网页可见且没有正在编辑的弹窗时运行；修改稳定至少 5 秒，自动上传间隔至少 5 分钟。小组件在 iOS 下次允许刷新时读取这份备份，不能保证即时刷新。关闭网页后仍可查看已备份数据。</p><p class="notice">净资产 / 总资产沿用账户校准、隐藏账户和汇率规则；支出与预算分别沿用首页口径，不计预算的支出仍计入花销。自定义账期也会保留。缺汇率时显示“待换算”，账户待校准时显示“待核实”。跨账期未备份会明确显示旧账期。</p><p class="notice">断网时使用上次缓存并标“离线”；离线或备份超过一天时显示备份时间。刷新后数据仍旧，请点“立即备份并更新”；可用本页“检查云端金额”查看数据来源。重新运行脚本可手动刷新、切换账本或预览大小。当前支持 20 MiB 以内的完整备份。超过可用宽度的金额用“万 / 亿”显示，字号与位置保持不变；极端超长金额显示“数额过长”，完整金额请到网页核对。</p></details>
       <p class="subtle"><a href="https://github.com/No3456bite/starledger-web/blob/main/docs/IOS-WIDGET.md" target="_blank" rel="noopener">完整配置与排错说明</a> · 布局参考 <a href="https://developer.apple.com/design/human-interface-guidelines/widgets" target="_blank" rel="noopener">Apple 小组件设计指南</a></p>
     </div>`);preview(document.querySelector('.widget-settings'));
   }

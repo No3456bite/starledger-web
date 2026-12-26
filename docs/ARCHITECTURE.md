@@ -99,7 +99,7 @@ The GitHub workflow catches structural and JavaScript failures. The iPhone pass 
 - `cloudflare/widget.mjs` derives a domain-separated read-only capability from SYNC_TOKEN and reads bounded, validated backups. `/widget` returns only snapshot data. `/widget-config` requires the full sync credential. The feature needs a Wrangler module deployment, not a single-file copy.
 - `paper/scriptable/StarLedgerWidget.js` owns the small/medium iOS layouts, Keychain pairing and connection-specific offline cache. Scriptable never calculates financial totals or reads full ZIPs.
 
-- Widget `#entry` links are consumed after storage initialization and on hash changes. They reuse `startEntry`, clear the action hash to prevent reload duplicates, and never replace a live draft or pending OCR task. Small widgets and the medium reload control run Scriptable to fetch a fresh preview. Medium body stacks link to home / entry separately. Card layout shares the paper renderer palette and serif type treatment, with mandatory backup timestamps for previews, offline data and backups at least a day old.
+- Widget `#entry` links are consumed after storage initialization and on hash changes. They reuse `startEntry`, clear the action hash to prevent reload duplicates, and never replace a live draft or pending OCR task. Small widgets open the paired ledger. Medium widgets link to entry on the left and ledger home on the right. Only the boxed refresh control runs Scriptable. Both web links carry the encoded ledger name in the fragment. Card layout shares the paper renderer palette and serif type treatment, with mandatory backup timestamps for previews, offline data and backups at least a day old.
 
 ### Widget editor v3
 

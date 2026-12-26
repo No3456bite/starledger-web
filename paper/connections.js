@@ -1,4 +1,4 @@
-import {createWidgetSettings} from './widget-settings.js?v=widget4';
+import {createWidgetSettings} from './widget-settings.js?v=widget5';
 import * as B from './domain/backup.js?v=widget3';
 import {workspaceHash,compareWorkspaces} from './domain/backup-review.js';
 import * as W from './domain/workspace.js';

@@ -3,7 +3,7 @@ import * as R from './domain/relations.js';
 import * as W from './domain/workspace.js';
 import * as B from './domain/backup.js?v=widget3';
 import {csvParse,validateImportCsv,mergeSourceRows,duplicateIdGroups,resolveDuplicateIds} from './domain/csv.js';
-import {createConnections} from './connections.js?v=widget4';
+import {createConnections} from './connections.js?v=widget5';
 export function createFeatures(ctx){
  const {esc,icon,commit,toast,error,closeDialog,render,go}=ctx,$=s=>actionScope?.querySelector(s)||document.querySelector(s),state=ctx.getState;
  let actionScope=null;

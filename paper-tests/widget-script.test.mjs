@@ -14,7 +14,10 @@ async function run({family='small',status=200,offline=false,cache=null,configure
  vm.createContext(context);await vm.runInContext('(async()=>{'+source.replace('const LOCAL_WIDGET_CONFIG = null;','const LOCAL_WIDGET_CONFIG = '+JSON.stringify(local)+';')+'})()',context);return{labels,links,files,output};
 }
 test('small and medium show backed-up numbers, medium adds remaining budget',async()=>{
- const a=await run(),b=await run({family:'medium'});assert.ok(a.output);assert.ok(a.labels.join('').includes('¥28,650'));assert.ok(a.labels.join('').includes('¥3,280'));assert.equal(a.labels.includes('剩余'),false);assert.ok(b.labels.includes('剩余预算')||b.labels.includes('本月支出'));assert.ok(a.links.at(-1).endsWith('&reload=small'));assert.ok(b.links.includes('scriptable:///run?scriptName=Test&reload=medium'));assert.ok(b.links.includes('https://example.test/#entry'));assert.equal(a.links.includes('https://example.test/#entry'),false);for(const r of [a,b])assert.ok(r.labels.some(l=>l.includes('重载')));
+ const a=await run(),b=await run({family:'medium'});assert.ok(a.output);assert.ok(a.labels.join('').includes('¥28,650'));assert.ok(a.labels.join('').includes('¥3,280'));assert.equal(a.labels.includes('剩余'),false);assert.ok(b.labels.includes('剩余预算')||b.labels.includes('本月支出'));const home='https://example.test/#widget-home='+encodeURIComponent('生活');
+ assert.deepEqual(a.links,[home]);assert.ok(!a.labels.includes('↻ 刷新'));
+ assert.deepEqual(b.links,[home,'scriptable:///run?scriptName=Test&reload=medium',home.replace('widget-home','widget-entry'),home]);
+ assert.ok(b.labels.includes('↻ 刷新')&&b.labels.includes('＋ 记一笔')&&b.labels.includes('打开账本 ↗'));
 });
 test('offline cache is explicit; revoked credentials clear it; fresh install never invents amounts',async()=>{
  const a=await run({offline:true,cache:summary});assert.ok(a.labels.some(l=>l.startsWith('离线')));

@@ -6,4 +6,16 @@ await p.locator('[data-draft=note]').fill('小组件跳转保留草稿');await p
 const close=async()=>{await p.locator('#dialog [data-action=close]').click();if(await p.locator('[data-action=discard-entry]').count())await p.locator('[data-action=discard-entry]').click();await p.waitForSelector('#dialog:not([open])',{state:'attached'})};
 await close();await p.evaluate(()=>location.hash='entry');await p.waitForSelector('#entry-amount');await close();assert.deepEqual((await read()).rows,initial.rows);
 await p.reload();await p.waitForSelector('html[data-ready]');assert.equal(await p.locator('#dialog[open]').count(),0);
+const other='旅行 & 餐饮';
+await p.evaluate(async name=>{
+ const store=await import('./paper/domain/store.js'),W=await import('./paper/domain/workspace.js'),s=await store.read();
+ const previous=s.revision;W.create(s,name);s.revision=previous+1;await store.write(s,previous);
+},other);
+await p.reload();await p.waitForSelector('html[data-ready]');
+const tap=async(action,name)=>{await p.evaluate(hash=>location.hash=hash,'widget-'+action+'='+encodeURIComponent(name));await p.waitForFunction(()=>location.hash==='#home')};
+await tap('entry',initial.prefs.mainName);await p.waitForSelector('#entry-amount');assert.equal((await read()).prefs.mainName,initial.prefs.mainName);await close();
+await tap('home',other);await p.waitForFunction(async name=>(await (await import('./paper/domain/store.js')).read()).prefs.mainName===name,other);
+assert.equal(await p.locator('#dialog[open]').count(),0);
+await tap('entry','不存在的账本');assert.equal(await p.locator('#dialog[open]').count(),0);
+await tap('home',initial.prefs.mainName);await p.waitForFunction(async name=>(await (await import('./paper/domain/store.js')).read()).prefs.mainName===name,initial.prefs.mainName);
 const receipt=fs.readFileSync('paper-tests/fixtures/wechat-pinduoduo.txt','utf8');await p.goto(base+'/#ocr='+encodeURIComponent(receipt));await p.waitForSelector('#entry-amount');assert.equal(await p.locator('#entry-amount').inputValue(),'3.8');assert.equal(await p.locator('[data-draft=merchant]').inputValue(),'拼多多');assert.equal(await p.locator('[data-draft=date]').inputValue(),'2026-11-16T10:50');assert.deepEqual((await read()).rows,initial.rows);assert.deepEqual(errors,[]);await b.close();console.log('PASS cold/warm widget entry, draft preservation, reload and Pinduoduo OCR handoff')})().catch(e=>{console.error(e);process.exit(1)});

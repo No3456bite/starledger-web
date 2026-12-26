@@ -1,6 +1,6 @@
 // Variables used by Scriptable.
 // icon-color: deep-purple; icon-glyph: chart-pie;
-// StarLedger Widget v4 — small / medium. No account credentials in this file.
+// StarLedger Widget v5 — small / medium. No account credentials in this file.
 // Layout reference: https://developer.apple.com/design/human-interface-guidelines/widgets
 // Run in Scriptable once to paste the pairing JSON generated in StarLedger Settings.
 
@@ -86,7 +86,7 @@ function text(parent,value,size=12,color=ink,weight='regular',align='left') {
 }
 function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function base(){const w=new ListWidget();w.setPadding(16,16,16,16);w.backgroundColor=Color.dynamic(new Color('#F2F2F7'),new Color('#1C1C1E'));w.refreshAfterDate=new Date(Date.now()+15*60000);if(settings)w.url=siteLink();return w}
-function siteLink(action='home'){return settings.siteUrl.split('#')[0]+'#'+action}
+function siteLink(action='home'){return settings.siteUrl.split('#')[0]+'#widget-'+action+'='+encodeURIComponent(settings.ledger)}
 // Scriptable exposes system fonts but no monospaced-digit feature switch.
 // Give only numeric glyphs equal-width cells, retaining proportional system punctuation.
 function figures(parent,value,size,color,width,align,weight){
@@ -111,21 +111,27 @@ function makeWidget(data,cached,family){
   const fallback=M.normalize(LOCAL_WIDGET_CONFIG||{});
   if(!l.config&&!LOCAL_WIDGET_CONFIG&&settings.metric==='assets')for(const k of ['small','medium'])fallback[k].items[0].key='assets';
   const c=M.normalize(l.config||LOCAL_WIDGET_CONFIG||fallback)[small?'small':'medium'],p=M.palette(c,Device.isUsingDarkAppearance()),sp=M.spacing(c);
-  const color=k=>c.appearance==='system'?Color.dynamic(new Color(M.palette(c,false)[k]),new Color(M.palette(c,true)[k])):new Color(p[k]);w.backgroundColor=color('background');const staleBackup=Date.now()-Date.parse(data.backedUpAt)>=86400000;const showTime=c.showUpdated||cached||staleBackup||!config.runsInWidget;if(showTime){sp.pad=Math.min(sp.pad,12);sp.gap=4}w.setPadding(sp.pad,sp.pad,sp.pad,sp.pad);w.url=small?reloadLink('small'):siteLink();
-  const available=(small?155:329)-2*sp.pad, mainWidth=small?available:Math.floor(available*.48),auxWidth=small?(available-sp.gap)/2:available-mainWidth-14;
+  const color=k=>c.appearance==='system'?Color.dynamic(new Color(M.palette(c,false)[k]),new Color(M.palette(c,true)[k])):new Color(p[k]);w.backgroundColor=color('background');const staleBackup=Date.now()-Date.parse(data.backedUpAt)>=86400000;const showTime=c.showUpdated||cached||staleBackup||!config.runsInWidget;if(showTime){sp.pad=Math.min(sp.pad,12);sp.gap=4}w.setPadding(sp.pad,sp.pad,sp.pad,sp.pad);
+  const available=(small?155:329)-2*sp.pad, mainWidth=small?available:Math.floor((available-14)/2),auxWidth=small?(available-sp.gap)/2:available-mainWidth-14;
   const header=w.addStack();if(c.showTitle)text(header,c.title,12,color('text'),'semibold');header.addSpacer();
   const old=today()>=l.period.end||today()<l.period.start;
   const stale=staleBackup||(l.asOf&&l.asOf!==today());if(c.showDate||cached||old||stale)text(header,(cached?'离线 ':old?'旧账期 ':stale?'旧数据 ':'')+(c.showDate&&!(small&&(cached||old||stale))?l.period.label:''),10,color('secondary'));
-  const reload=header.addStack();
-  if(!small)reload.url=reloadLink('medium');
-  text(reload,' ↻ 重载',11,color('accent'),'semibold');
+  // iOS small widgets only support the widget-wide ledger URL.
+  if(!small){
+    header.addSpacer(6);
+    const reload=header.addStack();
+    reload.url=reloadLink('medium');
+    reload.borderColor=color('accent');reload.borderWidth=1;reload.cornerRadius=5;
+    reload.setPadding(3,7,3,7);
+    text(reload,'↻ 刷新',11,color('accent'),'semibold');
+  }
   w.addSpacer(sp.gap);
   const body=small?w:w.addStack(),left=small?body:body.addStack();
-  if(!small){left.layoutVertically();left.size=new Size(mainWidth,86);left.url=siteLink()}
+  if(!small){left.layoutVertically();left.size=new Size(mainWidth,86);left.url=siteLink('entry')}
   function item(parent,i,primary,width){const label=M.label(i),value=M.display(l,i,c,width,M.numberSize(i,c,primary));text(parent,label,primary?11:10,color('secondary'),'regular',c.align);parent.addSpacer(2);figures(parent,value,M.numberSize(i,c,primary),color('text'),width,c.align,primary?c.weight:'medium')}
   item(left,c.items[0],true,mainWidth);
   if(small){w.addSpacer(sp.gap);const row=w.addStack();for(let i=1;i<c.items.length;i++){if(i>1)row.addSpacer(sp.gap);const col=row.addStack();col.layoutVertically();col.size=new Size(auxWidth,36);item(col,c.items[i],false,auxWidth)}}
-  else{left.addSpacer();text(left,'↗',12,color('accent'));body.addSpacer(14);const right=body.addStack();right.layoutVertically();right.size=new Size(auxWidth,86);right.url=siteLink('entry');for(const i of c.items.slice(1)){const r=right.addStack();text(r,M.label(i),10,color('secondary'));r.addSpacer(3);figures(r,M.display(l,i,c,Math.max(55,auxWidth-45),13),13,color('text'),Math.max(55,auxWidth-45),'right','medium');right.addSpacer(5)}right.addSpacer();text(right,'＋',13,color('accent'))}
+  else{left.addSpacer();text(left,'＋ 记一笔',12,color('accent'));body.addSpacer(14);const right=body.addStack();right.layoutVertically();right.size=new Size(auxWidth,86);right.url=siteLink();for(const i of c.items.slice(1)){const r=right.addStack();text(r,M.label(i),10,color('secondary'));r.addSpacer(3);figures(r,M.display(l,i,c,Math.max(55,auxWidth-45),13),13,color('text'),Math.max(55,auxWidth-45),'right','medium');right.addSpacer(5)}right.addSpacer();text(right,'打开账本 ↗',12,color('accent'))}
   if(showTime){w.addSpacer(3);text(w,'备份 '+data.backedUpAt.slice(5,16).replace('T',' ')+' UTC',9,color('secondary'))}
   return w;
 }
