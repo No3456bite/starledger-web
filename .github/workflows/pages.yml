@@ -146,9 +146,9 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
 
-  cloudflare-live:
+  live-build:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: validate
+    needs: [validate, deploy]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -156,16 +156,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Check Cloudflare Pages serves this app version
+      - name: Build expected production artifacts
+        run: node scripts/build-site.mjs
+      - name: Check both Pages origins serve the expected build
         run: |
-          expected=$(grep -oE 'app\.js\?v=[A-Za-z0-9-]+' index.html | head -1)
-          for attempt in {1..8}; do
-            live=$(curl --fail --silent --show-error --max-time 20 -H 'Cache-Control: no-cache' "https://starledger-web-dhp.pages.dev/?deploy_probe=${GITHUB_SHA}" || true)
-            if [[ "$live" == *"$expected"* ]]; then
-              echo "Cloudflare Pages serves $expected"
-              exit 0
-            fi
-            echo "Cloudflare Pages does not yet serve $expected (attempt $attempt/8)"
-            sleep 10
-          done
-          exit 1
+          bash scripts/check-live-build.sh dist \
+            https://no3456bite.github.io/starledger-web/ \
+            https://starledger-web-dhp.pages.dev/
