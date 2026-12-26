@@ -11,7 +11,7 @@ migrateDeviceSettings();
 import * as storage from './domain/store.js';
 import * as R from './domain/relations.js';
 import * as W from './domain/workspace.js';
-import {createFeatures} from './features.js?v=widget3';
+import {createFeatures} from './features.js?v=widget4';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dialogViewport=manageDialogViewport($('#dialog'));
 const moneyFormat=new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});const money=n=>moneyFormat.format(Number(n||0));

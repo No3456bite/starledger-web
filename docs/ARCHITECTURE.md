@@ -95,11 +95,11 @@ The GitHub workflow catches structural and JavaScript failures. The iPhone pass 
 ## iPhone widgets
 
 - `paper/domain/widget.js` derives a compact snapshot using the existing ledger selectors, budget and asset rules. `paper/domain/backup.js` embeds it in `StarLedgerBackup.json` from the same state and timestamp as the ZIP. Generated summaries remain outside the canonical content hash, like other manifest metadata.
-- `paper/widget-settings.js` owns installation help, pairing and cloud summary inspection; `paper/connections.js` supplies the authenticated requests and conflict-safe explicit backup. `refreshWidget` forces an upload only after equal remote content has been verified; it never bypasses remote conflict review. Recurring backup scheduling is unchanged.
+- `paper/widget-settings.js` owns installation help, pairing and cloud summary inspection; `paper/connections.js` supplies the authenticated requests and conflict-safe explicit backup. `refreshWidget` forces an upload only after equal remote content has been verified; it never bypasses remote conflict review. Automatic backup checks changed revisions every five seconds, with a five-minute upload cooldown and one-minute idle checks.
 - `cloudflare/widget.mjs` derives a domain-separated read-only capability from SYNC_TOKEN and reads bounded, validated backups. `/widget` returns only snapshot data. `/widget-config` requires the full sync credential. The feature needs a Wrangler module deployment, not a single-file copy.
 - `paper/scriptable/StarLedgerWidget.js` owns the small/medium iOS layouts, Keychain pairing and connection-specific offline cache. Scriptable never calculates financial totals or reads full ZIPs.
 
-- Widget `#entry` links are consumed after storage initialization and on hash changes. They reuse `startEntry`, clear the action hash to prevent reload duplicates, and never replace a live draft or pending OCR task. Small widgets link to home; medium stacks link to home / entry separately. Card layout shares the paper renderer palette and serif type treatment, with no backup timestamp.
+- Widget `#entry` links are consumed after storage initialization and on hash changes. They reuse `startEntry`, clear the action hash to prevent reload duplicates, and never replace a live draft or pending OCR task. Small widgets and the medium reload control run Scriptable to fetch a fresh preview. Medium body stacks link to home / entry separately. Card layout shares the paper renderer palette and serif type treatment, with mandatory backup timestamps for previews, offline data and backups at least a day old.
 
 ### Widget editor v3
 

@@ -1,6 +1,6 @@
 // Variables used by Scriptable.
 // icon-color: deep-purple; icon-glyph: chart-pie;
-// StarLedger Widget v3 — small / medium. No account credentials in this file.
+// StarLedger Widget v4 — small / medium. No account credentials in this file.
 // Layout reference: https://developer.apple.com/design/human-interface-guidelines/widgets
 // Run in Scriptable once to paste the pairing JSON generated in StarLedger Settings.
 
@@ -63,7 +63,7 @@ function validateSummary(data) {
   return data;
 }
 async function fetchSummary(value) {
-  const req = new Request(value.endpoint); req.headers = {Authorization: 'Bearer ' + value.token}; req.timeoutInterval = 20;
+  const req = new Request(value.endpoint); req.headers = {'Cache-Control':'no-cache', Authorization: 'Bearer ' + value.token}; req.timeoutInterval = 20;
   const text = await req.loadString(), status = req.response.statusCode;
   if (status !== 200) {
     const e = Error(status === 401 ? '连接已失效，请重新配置' : status === 404 ? '未找到摘要，请更新 Worker 并备份' : status === 409 ? '请在网页立即备份并更新' : '暂时无法读取云备份');
@@ -85,7 +85,7 @@ function text(parent,value,size=12,color=ink,weight='regular',align='left') {
   if(align==='right')t.rightAlignText();else if(align==='center')t.centerAlignText();return t;
 }
 function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
-function base(){const w=new ListWidget();w.setPadding(16,16,16,16);w.backgroundColor=Color.dynamic(new Color('#F2F2F7'),new Color('#1C1C1E'));w.refreshAfterDate=new Date(Date.now()+3600000);if(settings)w.url=siteLink();return w}
+function base(){const w=new ListWidget();w.setPadding(16,16,16,16);w.backgroundColor=Color.dynamic(new Color('#F2F2F7'),new Color('#1C1C1E'));w.refreshAfterDate=new Date(Date.now()+15*60000);if(settings)w.url=siteLink();return w}
 function siteLink(action='home'){return settings.siteUrl.split('#')[0]+'#'+action}
 // Scriptable exposes system fonts but no monospaced-digit feature switch.
 // Give only numeric glyphs equal-width cells, retaining proportional system punctuation.
@@ -101,6 +101,9 @@ function figures(parent,value,size,color,width,align,weight){
   for(const ch of str){const cell=line.addStack();cell.size=new Size(size*(/\d/.test(ch)?.61:/[,.]/.test(ch)?.27:/[\u2e80-\uffff]/.test(ch)?1:.63),size*1.25);const t=text(cell,ch,size,color,weight);t.centerAlignText()}
   if(align!=='right')line.addSpacer();
 }
+function reloadLink(family) {
+  return 'scriptable:///run?scriptName='+encodeURIComponent(Script.name())+'&reload='+family;
+}
 function makeWidget(data,cached,family){
   const w=base(),small=family!=='medium',l=data.ledgers.find(l=>l.name===settings.ledger);
   if(!l)throw Error('备份中没有此账本，请重新选择');
@@ -108,11 +111,14 @@ function makeWidget(data,cached,family){
   const fallback=M.normalize(LOCAL_WIDGET_CONFIG||{});
   if(!l.config&&!LOCAL_WIDGET_CONFIG&&settings.metric==='assets')for(const k of ['small','medium'])fallback[k].items[0].key='assets';
   const c=M.normalize(l.config||LOCAL_WIDGET_CONFIG||fallback)[small?'small':'medium'],p=M.palette(c,Device.isUsingDarkAppearance()),sp=M.spacing(c);
-  const color=k=>c.appearance==='system'?Color.dynamic(new Color(M.palette(c,false)[k]),new Color(M.palette(c,true)[k])):new Color(p[k]);w.backgroundColor=color('background');if(c.showUpdated){sp.pad=Math.min(sp.pad,12);sp.gap=4}w.setPadding(sp.pad,sp.pad,sp.pad,sp.pad);w.url=siteLink();
+  const color=k=>c.appearance==='system'?Color.dynamic(new Color(M.palette(c,false)[k]),new Color(M.palette(c,true)[k])):new Color(p[k]);w.backgroundColor=color('background');const staleBackup=Date.now()-Date.parse(data.backedUpAt)>=86400000;const showTime=c.showUpdated||cached||staleBackup||!config.runsInWidget;if(showTime){sp.pad=Math.min(sp.pad,12);sp.gap=4}w.setPadding(sp.pad,sp.pad,sp.pad,sp.pad);w.url=small?reloadLink('small'):siteLink();
   const available=(small?155:329)-2*sp.pad, mainWidth=small?available:Math.floor(available*.48),auxWidth=small?(available-sp.gap)/2:available-mainWidth-14;
   const header=w.addStack();if(c.showTitle)text(header,c.title,12,color('text'),'semibold');header.addSpacer();
   const old=today()>=l.period.end||today()<l.period.start;
-  const stale=l.asOf&&l.asOf!==today();if(c.showDate||cached||old||stale)text(header,(cached?'离线 ':old?'旧账期 ':stale?'旧数据 ':'')+(c.showDate?l.period.label:''),10,color('secondary'));
+  const stale=staleBackup||(l.asOf&&l.asOf!==today());if(c.showDate||cached||old||stale)text(header,(cached?'离线 ':old?'旧账期 ':stale?'旧数据 ':'')+(c.showDate&&!(small&&(cached||old||stale))?l.period.label:''),10,color('secondary'));
+  const reload=header.addStack();
+  if(!small)reload.url=reloadLink('medium');
+  text(reload,' ↻ 重载',11,color('accent'),'semibold');
   w.addSpacer(sp.gap);
   const body=small?w:w.addStack(),left=small?body:body.addStack();
   if(!small){left.layoutVertically();left.size=new Size(mainWidth,86);left.url=siteLink()}
@@ -120,13 +126,15 @@ function makeWidget(data,cached,family){
   item(left,c.items[0],true,mainWidth);
   if(small){w.addSpacer(sp.gap);const row=w.addStack();for(let i=1;i<c.items.length;i++){if(i>1)row.addSpacer(sp.gap);const col=row.addStack();col.layoutVertically();col.size=new Size(auxWidth,36);item(col,c.items[i],false,auxWidth)}}
   else{left.addSpacer();text(left,'↗',12,color('accent'));body.addSpacer(14);const right=body.addStack();right.layoutVertically();right.size=new Size(auxWidth,86);right.url=siteLink('entry');for(const i of c.items.slice(1)){const r=right.addStack();text(r,M.label(i),10,color('secondary'));r.addSpacer(3);figures(r,M.display(l,i,c,Math.max(55,auxWidth-45),13),13,color('text'),Math.max(55,auxWidth-45),'right','medium');right.addSpacer(5)}right.addSpacer();text(right,'＋',13,color('accent'))}
-  if(c.showUpdated){w.addSpacer(3);text(w,'数据 '+data.backedUpAt.slice(5,16).replace('T',' ')+' UTC',9,color('secondary'))}
+  if(showTime){w.addSpacer(3);text(w,'备份 '+data.backedUpAt.slice(5,16).replace('T',' ')+' UTC',9,color('secondary'))}
   return w;
 }
 function errorWidget(message) { const w = base(); text(w, '星账本', 13, accent, 'medium'); w.addSpacer(); const t = text(w, message, 13); t.lineLimit = 4; w.addSpacer(); text(w, '在 Scriptable 运行脚本设置', 10, muted); return w; }
 async function main() {
   let family = config.widgetFamily || 'small';
-  if (!config.runsInWidget) {
+  if (!config.runsInWidget && settings && ['small','medium'].includes(args.queryParameters.reload)) {
+    family=args.queryParameters.reload;
+  } else if (!config.runsInWidget) {
     if (!settings) { if (!await configure()) return; }
     else {
       const menu = new Alert(); menu.title = '星账本小组件'; menu.message = '预览会读取最后一次云备份，不会上传或修改账本。';
