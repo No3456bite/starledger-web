@@ -11,7 +11,15 @@ The production shell currently loads `paper/app.js`. The root-level application/
 - On iOS, the dialog's capture-phase focus handler briefly relocates only the real text field to prevent Safari's native focus reveal from moving the whole page, then restores it before the next paint. It never overrides global focus, clones inputs, intercepts touchend or refocuses an already focused input. See [keyboard research](KEYBOARD-FOCUS.md) for source comparisons and limitations.
 - `paper-tests/keyboard-browser.cjs` guards these contracts in Chromium and WebKit with simulated viewport/keyboard events and real touch focus dispatch, including repeated taps, composition node identity, orientation, document pan, scroll restoration and standalone mode. Assert raw rendered coordinates: subtracting a mocked viewport offset would conceal the very translation being tested. Real iPhone Safari keyboard behavior still requires device acceptance.
 
-## Runtime layers
+## Active production ownership
+
+- `paper/app.js` is the shell controller and commit boundary; `paper/domain/ledger.js`, `csv.js`, `workspace.js` and `relations.js` own financial semantics, import, main ledger and relations.
+- `paper/domain/store.js` saves the revisioned snapshot to production IndexedDB. `paper/domain/migrate.js` reads the old database without rewriting it. Keep failed/interrupted saves recoverable.
+- `paper/domain/backup.js` owns ZIP entries, content hash and import; `paper/connections.js` owns external folder and remote backup decisions. Folder writes are explicit, not continuous mirroring. Cloud backup credentials are device-only and never fixtures.
+- `paper/domain/recognizer.js` owns local parsing; `paper/ocr-handoff.js` owns the queued shortcut/clipboard transport. Compatibility parser copies must match. UI never bypasses draft review.
+- `scripts/build-site.mjs` builds `dist` and generates content-addressed `sw.js` from `paper/sw-template.txt`. Use the production bundle for browser tests; preserve the user's draft when an update is available.
+
+## Historical root runtime layers (legacy recovery and tests only)
 
 1. **index.html — shell and visual compatibility**
    - Owns the static DOM shell and the current ordered CSS cascade.
@@ -65,7 +73,7 @@ The production shell currently loads `paper/app.js`. The root-level application/
 - OCR changes and UI-animation changes should never be mixed in one commit.
 - If a workaround is browser-specific, make the browser condition explicit and comment the failure mode it prevents.
 
-## Minimum regression pass
+## Regression checklist (choose active renderer equivalents)
 
 Before merging UI work, verify at least:
 
@@ -82,9 +90,9 @@ Before merging UI work, verify at least:
 - light/dark mode;
 - standalone/PWA and Safari browser-tab modes when the change touches viewport or navigation behavior.
 
-The GitHub workflow catches structural and JavaScript failures. The iPhone pass remains required for Safari chrome, keyboard and visualViewport behavior.
+The GitHub workflow includes static/build checks, `npm test`, and Chromium/WebKit paper browser regression scripts. The iPhone pass remains required for Safari chrome, keyboard and visualViewport behavior.
 
-## Secondary screens and entry keypad
+## Historical secondary screens and entry keypad (legacy only)
 
 - Mobile primary overlays share `--sl-secondary-*` frame tokens in `ui-foundation.css`; Safari supplies browser-chrome clearance in `mobile-compat.css`. Bottom navigation stays hidden throughout the overlay lifecycle. Child pickers retain their existing nested lifecycle.
 - In Safari browser tabs, `ui-runtime.js` positions the document overlay before text focus. During keyboard input it retains that visual viewport offset, follows document scroll only, and freezes the card frame until the overlay closes. Mobile modal cards fade in place; do not add vertical entrance motion that can be captured as the keyboard anchor.
