@@ -132,7 +132,7 @@ function makeWidget(data,cached,family){
   item(left,c.items[0],true,mainWidth);
   if(small){w.addSpacer(sp.gap);const row=w.addStack();for(let i=1;i<c.items.length;i++){if(i>1)row.addSpacer(sp.gap);const col=row.addStack();col.layoutVertically();col.size=new Size(auxWidth,36);item(col,c.items[i],false,auxWidth)}}
   else{left.addSpacer();text(left,'＋ 记一笔',12,color('accent'));body.addSpacer(14);const right=body.addStack();right.layoutVertically();right.size=new Size(auxWidth,86);right.url=siteLink();for(const i of c.items.slice(1)){const r=right.addStack();text(r,M.label(i),10,color('secondary'));r.addSpacer(3);figures(r,M.display(l,i,c,Math.max(55,auxWidth-45),13),13,color('text'),Math.max(55,auxWidth-45),'right','medium');right.addSpacer(5)}right.addSpacer();text(right,'打开账本 ↗',12,color('accent'))}
-  if(showTime){w.addSpacer(3);text(w,'备份 '+data.backedUpAt.slice(5,16).replace('T',' ')+' UTC',9,color('secondary'))}
+  if(showTime){w.addSpacer(3);text(w,(data.source==='live'?'同步 ':'备份 ')+data.backedUpAt.slice(5,16).replace('T',' ')+' UTC',9,color('secondary'))}
   return w;
 }
 function errorWidget(message) { const w = base(); text(w, '星账本', 13, accent, 'medium'); w.addSpacer(); const t = text(w, message, 13); t.lineLimit = 4; w.addSpacer(); text(w, '在 Scriptable 运行脚本设置', 10, muted); return w; }
@@ -143,7 +143,7 @@ async function main() {
   } else if (!config.runsInWidget) {
     if (!settings) { if (!await configure()) return; }
     else {
-      const menu = new Alert(); menu.title = '星账本小组件'; menu.message = '预览会读取最后一次云备份，不会上传或修改账本。';
+      const menu = new Alert(); menu.title = '星账本小组件'; menu.message = '预览会读取云端摘要或备份，不会上传或修改账本。';
       menu.addAction('刷新并预览小号'); menu.addAction('刷新并预览中号'); menu.addAction('重新配置 / 切换账本'); menu.addCancelAction('取消');
       const choice = await menu.presentSheet(); if (choice < 0) return;
       if (choice === 2 && !await configure()) return;

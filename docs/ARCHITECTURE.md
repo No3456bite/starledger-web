@@ -94,6 +94,8 @@ The GitHub workflow catches structural and JavaScript failures. The iPhone pass 
 
 ## iPhone widgets
 
+- After IndexedDB commits, `paper/widget-sync.js` coalesces edits and retries pending revisions. Only a full sync token can PUT `/widget-live`. The Worker stores the latest summary in a SQLite Durable Object per DAV destination. GET `/widget` uses this snapshot first and falls back to the ZIP when absent. A successful backup invalidates older snapshots. Summary writes never advance the backup baseline.
+
 - `paper/domain/widget.js` derives a compact snapshot using the existing ledger selectors, budget and asset rules. `paper/domain/backup.js` embeds it in `StarLedgerBackup.json` from the same state and timestamp as the ZIP. Generated summaries remain outside the canonical content hash, like other manifest metadata.
 - `paper/widget-settings.js` owns installation help, pairing and cloud summary inspection; `paper/connections.js` supplies the authenticated requests and conflict-safe explicit backup. `refreshWidget` forces an upload only after equal remote content has been verified; it never bypasses remote conflict review. Automatic backup checks changed revisions every five seconds, with a five-minute upload cooldown and one-minute idle checks.
 - `cloudflare/widget.mjs` derives a domain-separated read-only capability from SYNC_TOKEN and reads bounded, validated backups. `/widget` returns only snapshot data. `/widget-config` requires the full sync credential. The feature needs a Wrangler module deployment, not a single-file copy.

@@ -43,3 +43,28 @@ test('widget capability only reads summaries; invalid, old and oversized backups
   oversize=true;assert.equal((await call('/widget')).status,409);
  }finally{globalThis.fetch=original}
 });
+
+test('independent widget storage requires full credentials, rejects older writes and skips WebDAV',async()=>{
+ const {WidgetSummary}=await import('../cloudflare/worker.mjs');
+ const db=new Map(),object=new WidgetSummary({storage:{get:k=>db.get(k),put:(k,v)=>db.set(k,v)}});
+ const env={SYNC_TOKEN:'test-secret',DAV_FILE_URL:'https://dav.jianguoyun.com/dav/test.zip',DAV_USERNAME:'test',DAV_PASSWORD:'test',
+   WIDGET_SUMMARY:{idFromName:n=>n,get:()=>({fetch:(url,opts)=>object.fetch(new Request(url,opts))})}};
+ const read=await widgetToken(env.SYNC_TOKEN),s=ledger(),live=widgetSnapshot({生活:s},'生活',new Date(Date.now()-2000));
+ const write=(body,token=env.SYNC_TOKEN)=>worker.fetch(new Request('https://worker.test/widget-live',{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)}),env);
+ const get=()=>worker.fetch(new Request('https://worker.test/widget',{headers:{Authorization:'Bearer '+read}}),env);
+ const original=globalThis.fetch;let calls=0;
+ globalThis.fetch=async()=>{calls++;return new Response(null,{status:404})};
+ try{
+  assert.equal((await get()).status,404);assert.equal(calls,1);
+  assert.equal((await write(live,read)).status,401);
+  assert.equal((await write(live)).status,204);
+  assert.equal((await write({...live,backedUpAt:'2020-01-01T00:00:00Z'})).status,409);
+  assert.equal((await write({...live,ledgers:[{...live.ledgers[0],rows:[]}]})).status,400);
+  assert.equal((await write({...live,blob:'x'.repeat(100000)})).status,400);
+  assert.deepEqual(await (await get()).json(),{...live,source:'live'});assert.equal(calls,1);
+  globalThis.fetch=async()=>new Response(null,{status:201});
+  const backup=await worker.fetch(new Request('https://worker.test/backup',{method:'PUT',headers:{Authorization:'Bearer '+env.SYNC_TOKEN,'Content-Type':'application/zip'},body:'zip'}),env);
+  assert.equal(backup.status,200);assert.equal(db.get('latest').data,null);
+  assert.equal((await write(live)).status,409);
+ } finally {globalThis.fetch=original}
+});

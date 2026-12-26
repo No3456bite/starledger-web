@@ -1,3 +1,4 @@
+export {WidgetSummary} from './widget-live.mjs';
 import {widgetToken, readWidgetBackup} from './widget.mjs';
 // StarLedger manual backup relay. Configure credentials as Worker secrets.
 const primaryOrigin = 'https://no3456bite.github.io';
@@ -31,7 +32,7 @@ export default {
     const admin = request.headers.get('Authorization') === `Bearer ${env.SYNC_TOKEN}`;
     if (!admin && !(isWidget && request.headers.get('Authorization') === `Bearer ${await widgetToken(env.SYNC_TOKEN)}`)) return reply('Unauthorized', 401);
     if (isWidget && request.method !== 'GET') return reply('Method not allowed', 405);
-    if (!['/health', '/status', '/backup', '/widget', '/widget-config'].includes(url.pathname) || url.search) return reply('Not found', 404);
+    if (!['/health', '/status', '/backup', '/widget', '/widget-config', '/widget-live'].includes(url.pathname) || url.search) return reply('Not found', 404);
     if (!env.DAV_FILE_URL || !env.DAV_USERNAME || !env.DAV_PASSWORD) return reply('Worker secrets are incomplete', 503);
     // A separate health check tells the browser whether the Worker itself is reachable.
     if (url.pathname === '/health') return request.method === 'GET' ? reply(JSON.stringify({ ok: true }), 200, { 'Content-Type': 'application/json' }) : reply('Method not allowed', 405);
@@ -40,6 +41,25 @@ export default {
       target = new URL(env.DAV_FILE_URL);
       if (target.protocol !== 'https:' || target.hostname !== 'dav.jianguoyun.com' || !target.pathname.startsWith('/dav/') || !target.pathname.endsWith('.zip') || target.search || target.hash) throw Error();
     } catch { return reply('Invalid DAV_FILE_URL', 503); }
+    const started = Date.now();
+    const summary = () => env.WIDGET_SUMMARY.get(env.WIDGET_SUMMARY.idFromName(JSON.stringify([target.href, env.DAV_USERNAME])));
+    const internal = 'https://summary.internal/latest';
+    if (url.pathname === '/widget-live') {
+      if (request.method !== 'PUT') return reply('Method not allowed',405);
+      if (!env.WIDGET_SUMMARY) return reply('Summary storage unavailable',503);
+      if (request.headers.get('Content-Type') !== 'application/json') return reply('JSON required',415);
+      try {
+        const result = await summary().fetch(internal,{method:'PUT',body:request.body,duplex:'half'});
+        return reply(result.body,result.status);
+      } catch { return reply('Summary storage unavailable',503); }
+    }
+    if (isWidget && env.WIDGET_SUMMARY) {
+      try {
+        const result = await summary().fetch(internal);
+        if (result.ok) return reply(result.body,200,{'Content-Type':'application/json'});
+        if (result.status !== 404) return reply('Summary unavailable',503);
+      } catch { return reply('Summary unavailable',503); }
+    }
     const basic = btoa(String.fromCharCode(...new TextEncoder().encode(`${env.DAV_USERNAME}:${env.DAV_PASSWORD}`)));
     const headers = { Authorization: `Basic ${basic}` };
     if (url.pathname === '/widget-config') return request.method === 'GET' ? reply(JSON.stringify({endpoint: url.origin + '/widget', token: await widgetToken(env.SYNC_TOKEN)}), 200, {'Content-Type': 'application/json'}) : reply('Method not allowed', 405);
@@ -65,6 +85,10 @@ export default {
     }
     if (upstream.status === 404 && method === 'HEAD') return reply(JSON.stringify({ exists: false }), 200, { 'Content-Type': 'application/json' });
     if (!upstream.ok) return reply(`WebDAV returned ${upstream.status}`, 502);
+    if (method === 'PUT' && env.WIDGET_SUMMARY) {
+      try { await summary().fetch(internal,{method:'DELETE',headers:{'X-Backup-Started':String(started)}}); }
+      catch { /* A verified upload also queues a fresh summary in the browser. */ }
+    }
     if (method === 'HEAD' || method === 'PUT') {
       return reply(JSON.stringify({ exists: true, updatedAt: upstream.headers.get('Last-Modified') || '', etag: upstream.headers.get('ETag') || '', bytes: Number(upstream.headers.get('Content-Length')) || null }), 200, { 'Content-Type': 'application/json' });
     }
